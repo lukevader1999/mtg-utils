@@ -1,6 +1,6 @@
 # Spezifikation: `wants` – Cardmarket-Wishlist in eine Notiz übernehmen
 
-Stand: geplant. Gemeinsame Regeln stehen in [SPEC.md](../SPEC.md).
+Stand: umgesetzt. Gemeinsame Regeln stehen in [SPEC.md](../SPEC.md).
 
 ## 1. Ziel
 Das Utility überträgt eine Cardmarket-Wishlist (Wants-Liste) als Tabellen in eine
@@ -8,15 +8,25 @@ Markdown-Notiz, gruppiert nach Kartentyp, mit Scryfall-Links und einer eigenen S
 für die Funktion jeder Karte.
 
 ## 2. Aufruf
-    python -m mtg_utils wants <gespeicherte.html> <notiz.md> [--dry-run]
+    python -m mtg_utils wants <notiz.md> [--page <gespeicherte.html>] [--dry-run]
 
+- `--page`: Pfad zur gespeicherten Seite; hat Vorrang vor dem Frontmatter
 - `--dry-run`: Änderungen als Diff ausgeben, Datei nicht schreiben
 
-Aus Obsidian (siehe [SPEC.md](../SPEC.md), 3.2) ist die geöffnete Notiz das Ziel. Der
-Pfad zur gespeicherten Seite steht im Befehl des Plugins:
+Ohne `--page` steht der Pfad im Frontmatter der Notiz:
 
-- Windows (CMD): `<Projekt>\.venv\Scripts\python.exe -m mtg_utils wants "<Seite.html>" "{{file_path:absolute}}"`
-- macOS: `<Projekt>/.venv/bin/python -m mtg_utils wants "<Seite.html>" {{file_path:absolute}}`
+    ---
+    wants-page: C:\Users\<Name>\Downloads\wishlist.html
+    ---
+
+- Ein relativer Pfad gilt ab dem Ordner der Notiz, `~` steht für den Benutzerordner.
+- Anführungszeichen um den Wert sind erlaubt.
+- Fehlt die Angabe, bricht der Lauf mit einem Hinweis auf die Eigenschaft ab.
+
+Aus Obsidian (siehe [SPEC.md](../SPEC.md), 3.2) genügt damit ein Befehl für alle Notizen:
+
+- Windows (CMD): `<Projekt>\.venv\Scripts\python.exe -m mtg_utils wants "{{file_path:absolute}}"`
+- macOS: `<Projekt>/.venv/bin/python -m mtg_utils wants {{file_path:absolute}}`
 
 ## 3. Datenquellen
 
@@ -89,7 +99,9 @@ Aufbau der Seite (geprüft am 05.12.2026 an einer Liste mit 39 Einträgen):
   - im Block anderer Inhalt steht als die erzeugten Überschriften, Tabellen,
     Stand-Zeilen und Leerzeilen,
   - der Block zu einer anderen Listen-ID gehört,
-  - der Block unvollständig ist (Start oder Ende fehlt).
+  - der Block unvollständig ist (Start oder Ende fehlt) oder mehrfach vorkommt,
+  - eine Tabelle im Block keine Spalte `Name` hat, eine Zeile Einträge ohne Namen
+    enthält oder dieselbe Karte mit widersprüchlichen Einträgen mehrfach vorkommt.
 
 ## 7. Fehler und Ausgabe
 - Keine Karten in der Datei (z. B. gespeicherte Login-Seite): Abbruch mit Meldung.
@@ -105,6 +117,8 @@ Aufbau der Seite (geprüft am 05.12.2026 an einer Liste mit 39 Einträgen):
       config.py     URLs, Spaltennamen, Typreihenfolge, Texte
       parser.py     gespeicherte Seite -> Kartenliste und Listen-ID
       scryfall.py   Abfrage der Kartendaten
+      names.py      Kartennamen vergleichbar machen
+      models.py     Datenklassen
       note.py       Block lesen, zusammenführen, ausgeben
 
 `parser.py` und `note.py` arbeiten ohne Netzwerkzugriff.
@@ -118,6 +132,7 @@ Aufbau der Seite (geprüft am 05.12.2026 an einer Liste mit 39 Einträgen):
 - zweiter Lauf ändert nichts
 - alle Abbruchfälle aus Abschnitt 6 und 7
 - `--dry-run` schreibt nichts
+- Pfad aus dem Frontmatter (Schreibweisen, relativ, fehlend)
 
 ## 10. Nicht im Umfang
 Automatische Funktions-Tags (z. B. aus Scryfall-Tags), Edition, Sprache oder Zustand aus

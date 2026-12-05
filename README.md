@@ -1,6 +1,10 @@
-# mtg-prices
+# mtg-utils
 
-Trägt Cardmarket-Preise (Magic: The Gathering) in die Tabellen einer Markdown-Notiz ein.
+Werkzeuge rund um Magic: The Gathering für Markdown-Notizen:
+
+- `prices` trägt Cardmarket-Preise in die Tabellen einer Notiz ein.
+- `wants` übernimmt eine Cardmarket-Wishlist als Tabellen in eine Notiz.
+
 Die Details stehen in [SPEC.md](SPEC.md).
 
 ## Installation
@@ -21,15 +25,42 @@ macOS:
 einen Zertifikatsfehler (Python von python.org), einmal `Install Certificates.command`
 im Python-Programmordner ausführen.
 
+Wer vorher `mtg-prices` installiert hatte, führt den `pip install`-Befehl erneut aus und
+ändert den Befehl im Obsidian-Plugin (siehe unten).
+
 ## Aufruf
 
-    .venv\Scripts\python -m mtg_prices <notiz.md> [--dry-run] [--refresh]    # Windows
-    .venv/bin/python -m mtg_prices <notiz.md> [--dry-run] [--refresh]        # macOS
+Windows (unter macOS `.venv/bin/python`):
+
+    .venv\Scripts\python -m mtg_utils prices <notiz.md> [--dry-run] [--refresh]
+    .venv\Scripts\python -m mtg_utils wants <notiz.md> [--page <wishlist.html>] [--dry-run]
 
 - `--dry-run` zeigt die Änderungen als Diff und schreibt nichts.
-- `--refresh` lädt die Daten neu, sonst gilt der Cache in `.cache/` 24 Stunden.
+- `--refresh` lädt die Preisdaten neu, sonst gilt der Cache in `.cache/` 24 Stunden.
 
-## Was in der Notiz passiert
+## Wishlist übernehmen (`wants`)
+
+1. Die Wishlist auf Cardmarket eingeloggt öffnen und mit Strg+S als "Nur HTML" speichern.
+2. Den Pfad zur Datei einmal im Frontmatter der Zielnotiz eintragen:
+
+       ---
+       wants-page: ~/Downloads/meine-wishlist.html
+       ---
+
+3. `wants` auf die Notiz anwenden, bei Bedarf danach `prices`.
+
+Für ein Update die Seite erneut unter demselben Namen speichern und `wants` wiederholen.
+Relative Pfade gelten ab dem Ordner der Notiz. `--page` übergeht das Frontmatter.
+
+- Es entsteht ein Block mit einer Tabelle je Kartentyp, mit Scryfall-Links. Dafür gehen
+  die Kartennamen an Scryfall.
+- Die Spalte `Funktion` füllst du selbst. Sie und eigene Spalten bleiben beim nächsten
+  Export erhalten. Entfernte Karten mit Einträgen wandern in eine eigene Tabelle.
+- Eigener Text gehört außerhalb des Blocks (`%% mtg-wants:... %%`), sonst bricht der
+  Import ab.
+- Die gespeicherte Seite kann persönliche Daten enthalten. Nicht committen.
+
+## Preise eintragen (`prices`)
 
 - Bearbeitet werden Tabellen mit einer Spalte `Name`, als Text oder `[Name](url)`.
 - Die Spalten `Preis low`, `Preis Trend` und `Link` werden bei jedem Lauf überschrieben,
@@ -41,13 +72,19 @@ im Python-Programmordner ausführen.
 
 1. Das Plugin [Shell commands](obsidian://show-plugin?id=obsidian-shellcommands)
    installieren und aktivieren.
-2. In den Plugin-Einstellungen einen neuen Befehl anlegen und je Betriebssystem
-   den passenden Text hinterlegen (`<Projekt>` durch den absoluten Pfad ersetzen):
+2. In den Plugin-Einstellungen je Utility einen Befehl anlegen (`<Projekt>` durch den
+   absoluten Pfad ersetzen).
 
-       <Projekt>\.venv\Scripts\python.exe -m mtg_prices "{{file_path:absolute}}"    # Windows (CMD)
-       <Projekt>/.venv/bin/python -m mtg_prices {{file_path:absolute}}              # macOS
+   Windows (CMD):
 
-   Die Kommentare mit `#` gehören nicht zum Befehl.
+       <Projekt>\.venv\Scripts\python.exe -m mtg_utils prices "{{file_path:absolute}}"
+       <Projekt>\.venv\Scripts\python.exe -m mtg_utils wants "{{file_path:absolute}}"
+
+   macOS:
+
+       <Projekt>/.venv/bin/python -m mtg_utils prices {{file_path:absolute}}
+       <Projekt>/.venv/bin/python -m mtg_utils wants {{file_path:absolute}}
+
 3. Die Ausgabe als Benachrichtigung anzeigen lassen und bei Bedarf einen Hotkey vergeben.
 4. Mit einer Testnotiz prüfen, deren Pfad Leerzeichen und Umlaute enthält, am besten
    zuerst mit `--dry-run`.

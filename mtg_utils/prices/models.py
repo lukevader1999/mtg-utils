@@ -1,11 +1,7 @@
-"""Datenklassen und Fehlertypen."""
+"""Datenklassen."""
 
 from dataclasses import dataclass, field
 from datetime import date
-
-
-class MtgPricesError(Exception):
-    """Fehler mit einer für die Nutzer verständlichen Meldung."""
 
 
 @dataclass(frozen=True)

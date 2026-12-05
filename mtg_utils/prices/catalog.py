@@ -5,7 +5,8 @@ from collections import defaultdict
 from datetime import date
 from typing import Any
 
-from .models import CardMatch, MtgPricesError, PriceGuide, ProductPrice
+from ..errors import MtgUtilsError
+from .models import CardMatch, PriceGuide, ProductPrice
 
 _SLASH = re.compile(r" //? ")
 
@@ -48,7 +49,7 @@ class Catalog:
 
 def _entries(data: Any, key: str, label: str) -> list[Any]:
     if not isinstance(data, dict) or not isinstance(data.get(key), list) or not data[key]:
-        raise MtgPricesError(f"{label}: unerwartete Struktur, Liste '{key}' fehlt.")
+        raise MtgUtilsError(f"{label}: unerwartete Struktur, Liste '{key}' fehlt.")
     return data[key]
 
 
@@ -58,7 +59,7 @@ def parse_catalog(data: Any) -> Catalog:
         try:
             product_id, name = entry["idProduct"], entry["name"].strip()
         except (KeyError, TypeError, AttributeError):
-            raise MtgPricesError(
+            raise MtgUtilsError(
                 "Produktkatalog: Eintrag ohne 'idProduct' oder 'name'."
             ) from None
         products.append((product_id, name))
@@ -70,13 +71,13 @@ def parse_price_guide(data: Any) -> PriceGuide:
     try:
         created = date.fromisoformat(str(data["createdAt"])[:10])
     except (KeyError, ValueError):
-        raise MtgPricesError("Price Guide: 'createdAt' fehlt oder ist ungültig.") from None
+        raise MtgUtilsError("Price Guide: 'createdAt' fehlt oder ist ungültig.") from None
     if not any(isinstance(e, dict) and "low" in e and "trend" in e for e in entries):
-        raise MtgPricesError("Price Guide: Felder 'low' und 'trend' fehlen.")
+        raise MtgUtilsError("Price Guide: Felder 'low' und 'trend' fehlen.")
     try:
         prices = {
             e["idProduct"]: ProductPrice(e.get("low"), e.get("trend")) for e in entries
         }
     except (KeyError, TypeError, AttributeError):
-        raise MtgPricesError("Price Guide: Eintrag ohne 'idProduct'.") from None
+        raise MtgUtilsError("Price Guide: Eintrag ohne 'idProduct'.") from None
     return PriceGuide(created, prices)

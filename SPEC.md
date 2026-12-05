@@ -7,10 +7,8 @@ Utilities gilt. Die fachlichen Regeln stehen je Utility in einer eigenen Datei.
 
 | Utility  | Zweck                                       | Spec                               | Stand |
 | -------- | ------------------------------------------- | ---------------------------------- | ----- |
-| `prices` | Cardmarket-Preise in Notizen eintragen      | [specs/prices.md](specs/prices.md) | umgesetzt, noch als `python -m mtg_prices` |
-| `wants`  | Cardmarket-Wishlist in eine Notiz übernehmen | [specs/wants.md](specs/wants.md)   | geplant |
-
-Der Umbau von `mtg_prices` zu `mtg_utils` ist geplant. Diese Spec beschreibt den Zielstand.
+| `prices` | Cardmarket-Preise in Notizen eintragen      | [specs/prices.md](specs/prices.md) | umgesetzt |
+| `wants`  | Cardmarket-Wishlist in eine Notiz übernehmen | [specs/wants.md](specs/wants.md)   | umgesetzt |
 
 ## 2. Aufruf
     python -m mtg_utils <unterbefehl> <argumente> [optionen]

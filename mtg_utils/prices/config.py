@@ -10,12 +10,12 @@ CARD_URL_TEMPLATE = (
     "https://www.cardmarket.com/en/Magic/Products/Search?searchString={name}"
 )
 
-CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache"
+CACHE_DIR = Path(__file__).resolve().parents[2] / ".cache"
 CACHE_MAX_AGE_SECONDS = 24 * 60 * 60
 CATALOG_FILE = "products_singles_1.json"
 PRICE_GUIDE_FILE = "price_guide_1.json"
 DOWNLOAD_TIMEOUT_SECONDS = 60
-USER_AGENT = "mtg-prices/0.1"
+USER_AGENT = "mtg-utils/0.2"
 
 NAME_COLUMN = "Name"
 OLD_PRICE_COLUMN = "Preis"

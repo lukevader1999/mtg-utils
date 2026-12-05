@@ -1,7 +1,6 @@
 # Spezifikation: `prices` – Cardmarket-Preise in Markdown-Notizen eintragen
 
-Stand: umgesetzt, noch als `python -m mtg_prices <notiz.md>`. Der Umbau zum Unterbefehl
-ist geplant. Gemeinsame Regeln stehen in [SPEC.md](../SPEC.md).
+Stand: umgesetzt. Gemeinsame Regeln stehen in [SPEC.md](../SPEC.md).
 
 ## 1. Ziel
 Das Utility liest eine beliebige Markdown-Notiz, sucht zu jedem Kartennamen in Tabellen

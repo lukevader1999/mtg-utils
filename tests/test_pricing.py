@@ -1,4 +1,4 @@
-from mtg_prices import pricing
+from mtg_utils.prices import pricing
 
 
 def test_minimum_over_all_prints_ignores_invalid_and_foil(catalog, guide):

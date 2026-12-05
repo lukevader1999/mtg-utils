@@ -1,7 +1,7 @@
 import pytest
 
-from mtg_prices.markdown import card_name, split_row
-from mtg_prices.models import MtgPricesError
+from mtg_utils.errors import MtgUtilsError
+from mtg_utils.markdown import card_name, split_row
 
 STAND = "*Cardmarket-Preise, Stand: 05.12.2026*"
 
@@ -116,5 +116,5 @@ def test_table_in_callout(transform):
 
 
 def test_extra_cells_abort(transform):
-    with pytest.raises(MtgPricesError, match="Zeile 3"):
+    with pytest.raises(MtgUtilsError, match="Zeile 3"):
         transform("| Name |\n|---|\n| Sol Ring | verloren |\n")

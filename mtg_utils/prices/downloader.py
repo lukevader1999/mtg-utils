@@ -10,8 +10,8 @@ from http.client import HTTPException
 from pathlib import Path
 from typing import Any, TypeVar
 
+from ..errors import MtgUtilsError
 from . import config
-from .models import MtgPricesError
 
 T = TypeVar("T")
 
@@ -21,7 +21,7 @@ def _read(path: Path, parse: Callable[[Any], T]) -> T:
         with path.open("rb") as file:
             data = json.load(file)
     except ValueError:
-        raise MtgPricesError(f"Ungültiges JSON in {path.name}.") from None
+        raise MtgUtilsError(f"Ungültiges JSON in {path.name}.") from None
     return parse(data)
 
 
@@ -33,7 +33,7 @@ def _download(url: str, target: Path) -> None:
         ) as response:
             target.write_bytes(response.read())
     except (OSError, HTTPException) as error:
-        raise MtgPricesError(f"Download fehlgeschlagen: {url} ({error})") from None
+        raise MtgUtilsError(f"Download fehlgeschlagen: {url} ({error})") from None
 
 
 def _is_fresh(path: Path) -> bool:
@@ -56,7 +56,7 @@ def load(
     if not refresh and _is_fresh(cached):
         try:
             return _read(cached, parse)
-        except MtgPricesError:
+        except MtgUtilsError:
             pass  # beschädigter Cache: neu laden
 
     cache_dir.mkdir(parents=True, exist_ok=True)
