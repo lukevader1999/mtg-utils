@@ -79,12 +79,24 @@ def test_code_blocks_and_other_tables_are_unchanged(transform, text):
     assert transform(text)[0] == text
 
 
-def test_surrounding_text_is_unchanged_and_stand_is_separated(transform):
+def test_surrounding_text_is_unchanged_and_stand_is_on_top(transform):
     before = "# Titel\n\n- [[x|y]]  \n"
     after = "# Danach\nText ohne Ende"
     new, _ = transform(before + "| Name |\n|---|\n| Sol Ring |\n" + after)
-    assert new.startswith(before)
-    assert new.endswith(f"|\n\n{STAND}\n\n{after}")
+    assert new.startswith(f"{STAND}\n\n{before}| Name")
+    assert new.endswith(f"|\n{after}")
+
+
+def test_single_stand_for_several_tables_below_frontmatter(transform):
+    table = "| Name |\n|---|\n| Sol Ring |\n"
+    new, _ = transform(f"---\na: b\n---\n\n{table}\n{table}")
+    assert new.startswith(f"---\na: b\n---\n{STAND}\n\n| Name")
+    assert new.count(STAND) == 1
+    assert transform(new)[0] == new
+
+
+def test_note_without_name_table_gets_no_stand(transform):
+    assert transform("Text\n")[0] == "Text\n"
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
@@ -101,17 +113,26 @@ def test_second_run_changes_nothing(transform, newline, trailing):
         assert "\n" not in first.replace("\r\n", "")
 
 
-def test_old_stand_line_is_updated(transform):
-    new, _ = transform(
-        "| Name |\n|---|\n| Sol Ring |\n\n*Cardmarket-Preise, Stand: 01.01.2020*\n\nEnde\n"
-    )
-    assert new.endswith(f"|\n\n{STAND}\n\nEnde\n")
-    assert "2020" not in new
+@pytest.mark.parametrize("trailing", ["\n", ""])
+def test_old_stand_lines_below_tables_are_removed(transform, trailing):
+    old = "*Cardmarket-Preise, Stand: 01.01.2020*"
+    table = "| Name |\n|---|\n| Sol Ring |"
+    new, _ = transform(f"{table}\n\n{old}\n\nEnde\n\n{table}\n\n{old}{trailing}")
+    assert "2020" not in new and new.count(STAND) == 1
+    assert new.startswith(f"{STAND}\n\n| Name")
+    assert "|\n\nEnde\n\n| Name" in new
+    assert new.endswith("|" + trailing)
+    assert transform(new)[0] == new
+
+
+def test_outdated_top_stand_is_updated(transform):
+    new, _ = transform("*Cardmarket-Preise, Stand: 01.01.2020*\n\n| Name |\n|---|\n| Sol Ring |\n")
+    assert new.startswith(f"{STAND}\n\n| Name")
 
 
 def test_table_in_callout(transform):
     new, _ = transform("> | Name |\n> |---|\n> | Sol Ring |\n")
-    assert all(line.startswith(">") for line in new.splitlines())
+    assert all(line.startswith(">") for line in new.splitlines()[2:])
     assert transform(new)[0] == new
 
 

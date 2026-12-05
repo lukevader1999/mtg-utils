@@ -12,7 +12,6 @@ class Entry:
 
 @dataclass(frozen=True)
 class Wishlist:
-    list_id: str
     entries: tuple[Entry, ...]
 
 

@@ -7,7 +7,6 @@ from ..errors import MtgUtilsError
 from .models import Entry, Wishlist
 
 _SECTION_ID = "WantsListTable"
-_LIST_LINK = re.compile(r"/Wants/(\d+)(?:/|$)")
 
 
 class _Page(HTMLParser):
@@ -15,7 +14,6 @@ class _Page(HTMLParser):
         super().__init__()
         self.counter = ""
         self.rows: list[dict[str, str]] = []
-        self.list_ids: set[str] = set()
         self._sections = 0  # Verschachtelungstiefe ab dem gesuchten Abschnitt
         self._in_counter = False
         self._in_body = False
@@ -42,9 +40,6 @@ class _Page(HTMLParser):
                 self._row.setdefault(self._cell, "")
         elif tag == "a" and self._row is not None:
             self._in_link = True
-            match = _LIST_LINK.search(attributes.get("href", ""))
-            if match:
-                self.list_ids.add(match[1])
 
     def handle_endtag(self, tag: str) -> None:
         if not self._sections:
@@ -98,6 +93,4 @@ def parse(html: str) -> Wishlist:
             f"Wishlist-Seite unvollständig: laut Zähler {numbers[0]} Einträge mit "
             f"{numbers[1]} Karten, gelesen {len(entries)} mit {total}."
         )
-    if len(page.list_ids) != 1:
-        raise MtgUtilsError("Wishlist-Seite: Listen-ID nicht eindeutig erkennbar.")
-    return Wishlist(page.list_ids.pop(), tuple(entries))
+    return Wishlist(tuple(entries))

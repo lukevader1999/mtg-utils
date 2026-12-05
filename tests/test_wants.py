@@ -11,6 +11,11 @@ from mtg_utils.wants.models import Card, Entry, Wishlist
 from mtg_utils.wants.names import match_key
 
 PAGE = Path(__file__).parent / "fixtures" / "wants.html"
+
+
+@pytest.fixture(autouse=True)
+def local_prices(monkeypatch, catalog, guide):
+    monkeypatch.setattr(cli, "load_data", lambda refresh: (catalog, guide))
 DELVER = "Delver of Secrets // Insectile Aberration"
 CARDS = {
     match_key(name): Card(name, type_line, url)
@@ -22,8 +27,8 @@ CARDS = {
 }
 
 
-def wishlist(*entries, list_id="12345"):
-    return Wishlist(list_id, tuple(Entry(*e) for e in entries))
+def wishlist(*entries):
+    return Wishlist(tuple(Entry(*e) for e in entries))
 
 
 FULL = wishlist(
@@ -59,7 +64,6 @@ def test_parser_reads_fixture():
         ("3 Wants - 4 Cards", "4 Wants - 5 Cards", "unvollständig"),
         ("3 Wants - 4 Cards", "Wants", "Zähler"),
         ('id="WantsListTable"', 'id="Login"', "Keine Karten"),
-        ("Wants/12345/ccc", "Wants/777/ccc", "Listen-ID"),
     ],
 )
 def test_parser_aborts(old, new, message):
@@ -85,8 +89,9 @@ def test_type_groups(type_line, group):
 
 def test_new_block_is_appended_and_grouped():
     text, stats = update("# Titel\nText")
-    assert text.startswith("# Titel\nText\n\n%% mtg-wants:start 12345 %%\n## Creature (2)\n")
-    assert text.endswith("\n%% mtg-wants:end %%\n")
+    assert text.startswith("# Titel\nText\n\n## Creature (2)\n| Anzahl |")
+    assert text.endswith("|\n")
+    assert "%%" not in text
     assert text.index("## Creature") < text.index("## Instant") < text.index("## Artifact")
     assert "[Sol Ring](https://scryfall.test/sol)" in section(text, "Artifact")
     assert (stats.cards, len(stats.added), stats.removed) == (4, 3, [])
@@ -120,7 +125,7 @@ def test_own_and_price_columns_survive_with_prices(transform):
     again = update(priced)[0]
     assert again == priced
     assert "ramp \\| mana" in again and "0,30 €" in again
-    assert again.endswith("%% mtg-wants:end %%\n\nDanach\n")
+    assert again.endswith("|\n\nDanach\n")
 
 
 def test_own_entries_follow_card_to_another_type():
@@ -145,25 +150,47 @@ def test_removed_and_returned_cards():
     assert sorted(stats.added) == ["Sol Ring", "Soul's Fire"]
 
 
+def test_own_content_around_and_between_sections_is_kept(transform):
+    text = "Davor\n\n" + update("")[0]
+    text = text.replace("## Instant (1)\n", "## Instant (1)\nHinweis\n")
+    text = text.replace("## Artifact", "### Eigenes\n| Name |\n|---|\n| x |\n\n## Artifact")
+    text += "\n## Links\n- [[a]]\n"
+    again = update(text)[0]
+    assert again == text
+    priced = transform(text)[0]
+    assert update(priced)[0] == priced
+    assert "Hinweis" in priced and "- [[a]]" in priced
+
+
+def test_own_content_survives_a_vanishing_section():
+    text = update("")[0].replace("## Artifact", "Merken\n\n## Artifact")
+    rest = wishlist(("Sol Ring", 1))
+    reduced = update(text, rest)[0]
+    assert "Merken" in reduced and "## Instant" not in reduced
+    assert update(reduced, rest)[0] == reduced
+
+
+def test_old_markers_are_removed():
+    clean = update("Davor\n")[0]
+    old = clean.replace("## Creature", "%% mtg-wants:start 12345 %%\n## Creature")
+    assert update(old + "\n%% mtg-wants:end %%\n")[0] == clean
+
+
+def test_headings_in_code_blocks_are_ignored():
+    example = "```\n## Land (1)\n| Name |\n|---|\n| x |\n```\n"
+    assert update(example)[0].startswith(example + "\n## Creature (2)")
+
+
 @pytest.mark.parametrize(
     "change, message",
     [
-        (lambda t: t.replace("## Instant", "Meine Notiz\n## Instant"), "eigener Inhalt"),
-        (lambda t: t.replace("## Instant", "```\nx\n```\n## Instant"), "eigener Inhalt"),
-        (lambda t: t.replace("%% mtg-wants:end %%", ""), "unvollständig"),
-        (lambda t: t + t, "mehrfach"),
-        (lambda t: t.replace("start 12345", "start 999"), "Liste 999"),
-        (lambda t: t.replace("## Instant", "| X |\n|---|\n| y |\n\n## Instant"), "ohne Spalte"),
+        (lambda t: t + "\n## Land (1)\n| X |\n|---|\n| y |\n", "ohne Spalte"),
+        (lambda t: t.replace("[Sol Ring](https://scryfall.test/sol)", ""), "ohne Kartennamen"),
     ],
 )
-def test_block_is_protected(change, message):
+def test_damaged_section_aborts(change, message):
     with pytest.raises(MtgUtilsError, match=message):
         update(change(update("")[0]))
-
-
-def test_marker_in_code_block_is_ignored():
-    example = "```\n%% mtg-wants:start 1 %%\n```\n"
-    assert update(example)[0].startswith(example + "\n%% mtg-wants:start 12345 %%")
 
 
 def test_scryfall_batches_and_matches(monkeypatch):
@@ -232,7 +259,8 @@ def test_cli_reads_page_from_frontmatter(tmp_path, monkeypatch, relative):
     target.write_text(head, encoding="utf-8")
     assert cli.main(["wants", str(target)]) == 0
     text = target.read_text(encoding="utf-8")
-    assert text.startswith(head + "\n%% mtg-wants:start 12345 %%")
+    assert text.startswith(head + "*Cardmarket-Preise, Stand: 05.12.2026*\n\n*Wishlist Trend-")
+    assert "## Creature (2)" in text
 
 
 def test_cli_without_page_explains_property(tmp_path, capsys):
@@ -241,3 +269,88 @@ def test_cli_without_page_explains_property(tmp_path, capsys):
     assert cli.main(["wants", str(target)]) == 1
     assert "wants-page" in capsys.readouterr().err
     assert target.read_text(encoding="utf-8") == "Text\n"
+
+
+@pytest.fixture
+def synced(tmp_path, monkeypatch):
+    monkeypatch.setattr(scryfall, "fetch", lambda names: CARDS)
+    target = tmp_path / "Notiz.md"
+
+    def run(*options):
+        code = cli.main(["wants", str(target), "--page", str(PAGE), *options])
+        return code, target
+
+    return run
+
+
+def test_sync_adds_prices_and_is_stable(synced, capsys):
+    code, target = synced()
+    first = target.read_bytes()
+    assert code == 0
+    assert "0,30 €" in first.decode() and "Cardmarket-Preise, Stand:" in first.decode()
+    assert "Tabellen: 3" in capsys.readouterr().out
+    assert synced()[0] == 0
+    assert target.read_bytes() == first
+
+
+def test_sync_without_prices(synced, monkeypatch):
+    monkeypatch.setattr(cli, "load_data", None)
+    code, target = synced("--no-prices")
+    assert code == 0
+    assert "Preis" not in target.read_text(encoding="utf-8")
+
+
+def test_price_error_writes_nothing(synced, monkeypatch):
+    def fail(refresh):
+        raise MtgUtilsError("Download fehlgeschlagen")
+
+    monkeypatch.setattr(cli, "load_data", fail)
+    code, target = synced()
+    assert code == 1
+    assert not target.exists()
+
+
+STAND = "*Cardmarket-Preise, Stand: 05.12.2026*"
+PRICED = """## Land (3)
+| Anzahl | Name | Preis Trend |
+|---|---|---|
+| 3 | A | 0,40 € |
+
+## Instant (3)
+| Anzahl | Name | Preis Trend |
+|---|---|---|
+| 1 | B | 12,05 € |
+| 2 | C | Kein Preis verfügbar |
+
+## Nicht mehr auf der Wishlist
+| Anzahl | Name | Preis Trend |
+|---|---|---|
+| 1 | D | 99,00 € |
+"""
+
+
+@pytest.mark.parametrize(
+    "head", ["", f"{STAND}\n\n", "---\na: b\n---\n", f"---\na: b\n---\n{STAND}\n\n"]
+)
+def test_total_is_added_on_top_and_updated(head):
+    new, total = note.set_total(head + PRICED)
+    assert total == "13,25 €, ohne 2 Karten ohne Preis"
+    line = f"*Wishlist Trend-Summe: {total}*"
+    assert new == f"{head}{line}\n\n{PRICED}"
+    assert note.set_total(new)[0] == new
+    changed = note.set_total(new.replace("0,40", "1,40"))[0]
+    assert "16,25 €" in changed and changed.count("Trend-Summe") == 1
+
+
+def test_total_needs_prices_and_is_only_added_on_request():
+    assert note.set_total(update("")[0])[1] is None
+    assert note.set_total(PRICED, add=False) == (PRICED, None)
+
+
+def test_sync_writes_total_and_prices_keeps_it(synced, capsys):
+    target = synced()[1]
+    first = target.read_text(encoding="utf-8")
+    assert first.startswith(f"{STAND}\n\n*Wishlist Trend-Summe: ")
+    assert "Trend-Summe: " in capsys.readouterr().out
+    assert cli.main(["prices", str(target)]) == 0
+    assert target.read_text(encoding="utf-8") == first

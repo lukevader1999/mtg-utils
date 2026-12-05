@@ -14,7 +14,6 @@ NAME_COLUMN = "Name"
 FUNCTION_COLUMN = "Funktion"
 # Spalten von `prices`: bleiben erhalten, zählen aber nicht als eigener Eintrag
 PRICE_COLUMNS = ("Preis", "Preis low", "Preis Trend", "Link")
-STAND_PATTERN = r"\*Cardmarket-Preise, Stand: \d{2}\.\d{2}\.\d{4}\*"
 
 TYPE_ORDER = (
     "Land",
@@ -29,6 +28,14 @@ TYPE_ORDER = (
 OTHER_GROUP = "Sonstiges"
 REMOVED_GROUP = "Nicht mehr auf der Wishlist"
 
-START_MARKER = "%% mtg-wants:start {list_id} %%"
-START_PATTERN = r"%% mtg-wants:start (\w+) %%"
-END_MARKER = "%% mtg-wants:end %%"
+# Trend-Summe oben in der Notiz; die Preise stammen aus den Spalten von `prices`
+TREND_COLUMN = "Preis Trend"
+PRICE_PATTERN = r"(\d+),(\d{2}) €"
+TOTAL_TEMPLATE = "*Wishlist Trend-Summe: {total}*"
+TOTAL_MISSING_TEMPLATE = "{total}, ohne {count} Karten ohne Preis"
+TOTAL_PATTERN = r"\*Wishlist Trend-Summe: .*\*"
+# Stand-Zeile von `prices`; die Summe steht darunter
+STAND_PATTERN = r"\*Cardmarket-Preise, Stand: \d{2}\.\d{2}\.\d{4}\*"
+
+# Marken früherer Versionen; werden beim nächsten Lauf entfernt
+OLD_MARKER_PATTERN = r"%% mtg-wants:(?:start \w+|end) %%"

@@ -99,10 +99,12 @@ Beispiele aus dem Katalog: `Delver of Secrets / Insectile Aberration` (doppelsei
   `https://www.cardmarket.com/en/Magic/Products/Search?searchString=<Name>`
 
 ## 7. Stand der Daten
-Unter jeder bearbeiteten Tabelle steht, durch eine Leerzeile getrennt:
+Jede Notiz mit bearbeiteten Tabellen hat ganz oben, hinter einem Frontmatter, genau
+eine Zeile, durch eine Leerzeile vom Folgenden getrennt:
 `*Cardmarket-Preise, Stand: TT.MM.JJJJ*`
 (Datum aus `createdAt` des Price Guide). Bei erneutem Lauf wird die Zeile
-aktualisiert, nicht doppelt angelegt.
+aktualisiert, nicht doppelt angelegt. Weitere Stand-Zeilen außerhalb von Codeblöcken,
+etwa unter Tabellen aus früheren Versionen, werden entfernt.
 
 ## 8. Module
     mtg_utils/prices/
@@ -137,6 +139,7 @@ Tests mit kleinen lokalen JSON- und Markdown-Fixtures:
 - Linkspalte enthält den URL-kodierten Katalognamen
 - Tabelle im Codeblock bleibt unverändert
 - Text außerhalb der Tabellen bleibt unverändert
+- genau eine Stand-Zeile oben, hinter dem Frontmatter; alte unter Tabellen verschwinden
 - zweiter Lauf mit gleichen Daten ändert nichts, auch nicht an der Stand-Zeile
 
 Manuelle Abnahme zusätzlich zu [SPEC.md](../SPEC.md), 6:

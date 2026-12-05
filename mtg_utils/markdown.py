@@ -51,6 +51,15 @@ def split_lines(text: str) -> tuple[str, list[Line], str]:
     return bom, lines, "\r\n" if "\r\n" in text else "\n"
 
 
+def frontmatter_end(lines: list[Line]) -> int:
+    """Index der ersten Zeile hinter dem Frontmatter, 0 ohne Frontmatter."""
+    if lines and lines[0].text.rstrip() == "---":
+        for index, line in enumerate(lines[1:], start=1):
+            if line.text.rstrip() == "---":
+                return index + 1
+    return 0
+
+
 def frontmatter_value(text: str, key: str) -> str:
     """Einzeiliger Textwert aus dem Frontmatter, "" wenn er fehlt oder leer ist."""
     lines = [line.rstrip() for line in text.removeprefix(BOM).splitlines()]

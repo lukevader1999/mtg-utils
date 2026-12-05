@@ -33,7 +33,7 @@ Wer vorher `mtg-prices` installiert hatte, führt den `pip install`-Befehl erneu
 Windows (unter macOS `.venv/bin/python`):
 
     .venv\Scripts\python -m mtg_utils prices <notiz.md> [--dry-run] [--refresh]
-    .venv\Scripts\python -m mtg_utils wants <notiz.md> [--page <wishlist.html>] [--dry-run]
+    .venv\Scripts\python -m mtg_utils wants <notiz.md> [--page <wishlist.html>] [--no-prices] [--refresh] [--dry-run]
 
 - `--dry-run` zeigt die Änderungen als Diff und schreibt nichts.
 - `--refresh` lädt die Preisdaten neu, sonst gilt der Cache in `.cache/` 24 Stunden.
@@ -47,17 +47,21 @@ Windows (unter macOS `.venv/bin/python`):
        wants-page: ~/Downloads/meine-wishlist.html
        ---
 
-3. `wants` auf die Notiz anwenden, bei Bedarf danach `prices`.
+3. `wants` auf die Notiz anwenden. Die Preise werden dabei direkt eingetragen, in alle
+   Tabellen der Notiz mit Spalte `Name`. `--no-prices` schaltet das ab.
 
 Für ein Update die Seite erneut unter demselben Namen speichern und `wants` wiederholen.
 Relative Pfade gelten ab dem Ordner der Notiz. `--page` übergeht das Frontmatter.
 
-- Es entsteht ein Block mit einer Tabelle je Kartentyp, mit Scryfall-Links. Dafür gehen
+- Es entsteht je Kartentyp eine Tabelle, mit Scryfall-Links. Dafür gehen
   die Kartennamen an Scryfall.
+- Oben in der Notiz steht die Trend-Summe der Wishlist (Anzahl mal `Preis Trend`).
 - Die Spalte `Funktion` füllst du selbst. Sie und eigene Spalten bleiben beim nächsten
   Export erhalten. Entfernte Karten mit Einträgen wandern in eine eigene Tabelle.
-- Eigener Text gehört außerhalb des Blocks (`%% mtg-wants:... %%`), sonst bricht der
-  Import ab.
+- Verwaltet werden nur die Überschriften wie `## Land (5)` mit ihrer Tabelle, daran
+  erkennt das Script sie wieder. Sonstiger Inhalt der Notiz bleibt erhalten.
+- Die Notiz merkt sich nicht, aus welcher Liste sie stammt. Zeigt `wants-page` auf eine
+  andere Liste, gelten die bisherigen Karten als entfernt.
 - Die gespeicherte Seite kann persönliche Daten enthalten. Nicht committen.
 
 ## Preise eintragen (`prices`)
@@ -65,6 +69,7 @@ Relative Pfade gelten ab dem Ordner der Notiz. `--page` übergeht das Frontmatte
 - Bearbeitet werden Tabellen mit einer Spalte `Name`, als Text oder `[Name](url)`.
 - Die Spalten `Preis low`, `Preis Trend` und `Link` werden bei jedem Lauf überschrieben,
   auch eine schon vorhandene eigene Spalte `Link`. Eine Spalte `Preis` wird ersetzt.
+- Der Stand der Preisdaten steht einmal ganz oben in der Notiz.
 - Die Preise sind ungefilterte Richtwerte: das Minimum über alle Drucke, ohne
   Rücksicht auf Sprache, Zustand oder Verkäuferland.
 

@@ -5,7 +5,16 @@ from collections.abc import Callable
 from datetime import date
 
 from ..errors import MtgUtilsError
-from ..markdown import Line, card_name, depth, escape_cell, render, scan, split_lines, split_row
+from ..markdown import (
+    Line,
+    card_name,
+    escape_cell,
+    frontmatter_end,
+    render,
+    scan,
+    split_lines,
+    split_row,
+)
 from . import config
 from .models import RowValues, Stats
 
@@ -73,53 +82,69 @@ def _rewrite_table(
     return [Line(old.prefix + new, old.end) for old, new in zip(table, rendered)]
 
 
-def _add_stand(
-    lines: list[Line], position: int, prefix: str, stand: str, newline: str
-) -> tuple[list[Line], int]:
-    """Stand-Zeile hinter der Tabelle. Liefert die neuen Zeilen und die Anzahl
-    der dabei verbrauchten alten Zeilen ab `position`."""
+def _is_blank(line: Line) -> bool:
+    return not line.body.strip()
 
-    def is_blank(line: Line) -> bool:
-        return not line.body.strip() and depth(line.prefix) == depth(prefix)
 
-    blank = Line(prefix.rstrip(), newline)
-    probe = position
-    while probe < len(lines) and is_blank(lines[probe]):
+def _set_stand(lines: list[Line], stand: str, newline: str) -> list[Line]:
+    """Genau eine Stand-Zeile ganz oben, hinter dem Frontmatter. Weitere entfallen."""
+    top = frontmatter_end(lines)
+    probe = top
+    while probe < len(lines) and _is_blank(lines[probe]):
         probe += 1
-    if probe < len(lines) and _STAND.fullmatch(lines[probe].body.strip()):
-        gap = lines[position:probe] or [blank]
-        return [*gap, Line(prefix + stand, lines[probe].end)], probe - position + 1
+    present = probe < len(lines) and bool(_STAND.fullmatch(lines[probe].text.strip()))
 
-    added = [blank, Line(prefix + stand, newline)]
-    if position < len(lines) and not is_blank(lines[position]):
-        added.append(Line(blank.text, newline))
-    return added, 0
+    old = {
+        b.start
+        for b in scan(lines)
+        if not (b.is_table or b.is_code)
+        and _STAND.fullmatch(lines[b.start].body.strip())
+        and not (present and b.start == probe)
+    }
+    result: list[Line] = []
+    skip = False
+    for index, line in enumerate(lines):
+        if skip:
+            skip = False
+        elif index not in old:
+            result.append(line)
+        elif result and _is_blank(result[-1]):
+            # Von den Leerzeilen davor und danach bleibt nur eine.
+            if index + 1 == len(lines):
+                result.pop()
+            else:
+                skip = _is_blank(lines[index + 1])
+
+    if present:
+        result[probe] = Line(stand, result[probe].end)
+    else:
+        added = [Line(stand, newline)]
+        if top < len(result) and not _is_blank(result[top]):
+            added.append(Line("", newline))
+        result[top:top] = added
+    return result
 
 
 def transform(text: str, lookup: Lookup, stand_date: date) -> tuple[str, Stats]:
     """Alle Tabellen mit Spalte `Name` aktualisieren."""
     bom, lines, newline = split_lines(text)
-    stand = config.STAND_TEMPLATE.format(date=stand_date.strftime("%d.%m.%Y"))
     stats = Stats()
     result: list[Line] = []
-    done = 0  # Zeilen davor sind bereits übernommen
 
     for block in scan(lines):
-        if block.start < done:
-            continue
         part = lines[block.start : block.end]
-        done = block.end
-        if not block.is_table or config.NAME_COLUMN not in split_row(part[0].body):
-            result.extend(part)
-            continue
-        stats.tables += 1
-        result.extend(_rewrite_table(part, block.start + 1, lookup, stats))
-        added, consumed = _add_stand(lines, done, part[0].prefix, stand, newline)
-        if not result[-1].end:
-            # Datei endet ohne Zeilenumbruch: das bleibt so.
-            result[-1].end = newline
-            added[-1].end = ""
-        result.extend(added)
-        done += consumed
+        if block.is_table and config.NAME_COLUMN in split_row(part[0].body):
+            stats.tables += 1
+            part = _rewrite_table(part, block.start + 1, lookup, stats)
+        result.extend(part)
 
+    if not stats.tables:
+        return text, stats
+    final_end = lines[-1].end
+    stand = config.STAND_TEMPLATE.format(date=stand_date.strftime("%d.%m.%Y"))
+    result = _set_stand(result, stand, newline)
+    # Alle Zeilen brauchen ein Ende; die letzte endet wie vorher.
+    for line in result[:-1]:
+        line.end = line.end or newline
+    result[-1].end = final_end
     return bom + "".join(line.text + line.end for line in result), stats

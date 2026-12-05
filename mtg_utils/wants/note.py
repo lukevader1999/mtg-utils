@@ -1,20 +1,37 @@
-"""Wishlist-Block einer Notiz lesen, zusammenführen und ausgeben (ohne Netzwerk)."""
+"""Wishlist-Abschnitte einer Notiz lesen, zusammenführen und ausgeben (ohne Netzwerk).
+
+Ein Abschnitt ist eine erzeugte Überschrift wie `## Land (5)` mit der folgenden Tabelle.
+Alles andere gehört den Nutzern und bleibt erhalten.
+"""
 
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from ..errors import MtgUtilsError
-from ..markdown import Line, card_name, escape_cell, render, scan, split_lines, split_row
+from ..markdown import (
+    Block,
+    Line,
+    card_name,
+    escape_cell,
+    frontmatter_end,
+    render,
+    scan,
+    split_lines,
+    split_row,
+)
 from . import config
 from .models import Card, Stats, Wishlist
 from .names import match_key
 
-_START = re.compile(config.START_PATTERN)
+_OLD_MARKER = re.compile(config.OLD_MARKER_PATTERN)
+_PRICE = re.compile(config.PRICE_PATTERN)
+_TOTAL = re.compile(config.TOTAL_PATTERN)
 _STAND = re.compile(config.STAND_PATTERN)
+_ANY_HEADING = re.compile(r"#{1,6} ")
 _TYPE_GROUPS = (*config.TYPE_ORDER, config.OTHER_GROUP)
 _HEADING = re.compile(
-    rf"## (?:(?:{'|'.join(_TYPE_GROUPS)}) \(\d+\)|{re.escape(config.REMOVED_GROUP)})"
+    rf"## (?:({'|'.join(_TYPE_GROUPS)}) \(\d+\)|({re.escape(config.REMOVED_GROUP)}))"
 )
 # Spalten, die nicht als eigener Eintrag zählen
 _NOT_OWN = (config.AMOUNT_COLUMN, config.NAME_COLUMN, *config.PRICE_COLUMNS)
@@ -32,35 +49,63 @@ class _Row:
 
 @dataclass
 class _Old:
-    """Inhalt eines vorhandenen Blocks."""
+    """Inhalt der vorhandenen Abschnitte."""
 
     columns: list[str] = field(default_factory=list)
     specs: dict[str, str] = field(default_factory=dict)
     rows: dict[str, _Row] = field(default_factory=dict)
-    stand: str = ""
+    intro: dict[str, list[Line]] = field(default_factory=dict)
+    """Eigene Zeilen zwischen Überschrift und Tabelle, je Gruppe."""
+    trailing: dict[str, list[Line]] = field(default_factory=dict)
+    """Eigene Zeilen zwischen diesem und dem nächsten Abschnitt, je Gruppe."""
 
 
-def _find_block(lines: list[Line]) -> tuple[int, int, str] | None:
-    """Zeilen der Start- und Endmarke sowie die Listen-ID."""
-    starts: list[tuple[int, str]] = []
-    ends: list[int] = []
-    for block in scan(lines):
+@dataclass(frozen=True)
+class _Section:
+    group: str
+    start: int
+    table: Block
+    end: int
+    """Hinter der Tabelle und den folgenden Leerzeilen."""
+
+
+def _remove_old_markers(lines: list[Line]) -> list[Line]:
+    markers = {
+        b.start
+        for b in scan(lines)
+        if not (b.is_table or b.is_code)
+        and _OLD_MARKER.fullmatch(lines[b.start].text.strip())
+    }
+    return [line for i, line in enumerate(lines) if i not in markers]
+
+
+def _skip_blank(lines: list[Line], index: int) -> int:
+    while index < len(lines) and not lines[index].text.strip():
+        index += 1
+    return index
+
+
+def _find_sections(lines: list[Line]) -> list[_Section]:
+    blocks = list(scan(lines))
+    sections: list[_Section] = []
+    for position, block in enumerate(blocks):
         if block.is_table or block.is_code:
             continue
-        text = lines[block.start].text.strip()
-        match = _START.fullmatch(text)
-        if match:
-            starts.append((block.start, match[1]))
-        elif text == config.END_MARKER:
-            ends.append(block.start)
-    if not starts and not ends:
-        return None
-    if len(starts) != 1 or len(ends) != 1 or ends[0] < starts[0][0]:
-        raise MtgUtilsError(
-            "Der Wishlist-Block ist unvollständig oder mehrfach vorhanden "
-            f"('{config.START_MARKER.format(list_id='<ID>')}' und '{config.END_MARKER}')."
-        )
-    return starts[0][0], ends[0], starts[0][1]
+        heading = _HEADING.fullmatch(lines[block.start].text.rstrip())
+        if not heading:
+            continue
+        for table in blocks[position + 1 :]:
+            line = lines[table.start]
+            if table.is_table or (not table.is_code and _ANY_HEADING.match(line.text)):
+                break
+        else:
+            continue
+        if not table.is_table or lines[table.start].prefix:
+            continue
+        end = _skip_blank(lines, table.end)
+        group = heading[1] or heading[2]
+        sections.append(_Section(group, block.start, table, end))
+    return sections
 
 
 def _add_row(old: _Old, name: str, row: _Row) -> None:
@@ -75,7 +120,7 @@ def _add_row(old: _Old, name: str, row: _Row) -> None:
             known.cells[column] = value
         elif value and value != current and column not in _NOT_OWN:
             raise MtgUtilsError(
-                f'"{name}" steht mehrfach im Block mit unterschiedlichen Einträgen '
+                f'"{name}" steht mehrfach in der Wishlist mit unterschiedlichen Einträgen '
                 f"in der Spalte '{column}'."
             )
     known.removed = known.removed and row.removed
@@ -85,7 +130,7 @@ def _read_table(old: _Old, table: list[Line], number: int, removed: bool) -> Non
     header = split_row(table[0].body)
     if config.NAME_COLUMN not in header or len(set(header)) != len(header):
         raise MtgUtilsError(
-            f"Zeile {number}: Tabelle im Wishlist-Block ohne Spalte "
+            f"Zeile {number}: Wishlist-Tabelle ohne Spalte "
             f"'{config.NAME_COLUMN}' oder mit doppelten Spalten."
         )
     for column, spec in zip(header, split_row(table[1].body)):
@@ -106,28 +151,18 @@ def _read_table(old: _Old, table: list[Line], number: int, removed: bool) -> Non
             raise MtgUtilsError(f"Zeile {number + offset}: Eintrag ohne Kartennamen.")
 
 
-def _read_block(lines: list[Line], start: int, end: int) -> _Old:
+def _read_sections(lines: list[Line], sections: list[_Section]) -> _Old:
     old = _Old()
-    inner = lines[start + 1 : end]
-    removed = False
-    for block in scan(inner):
-        line = inner[block.start]
-        number = start + block.start + 2  # Zeilennummer in der Notiz
-        text = line.text.strip()
-        plain = not block.is_code and not line.prefix.strip()
-        if plain and block.is_table:
-            _read_table(old, inner[block.start : block.end], number, removed)
-        elif plain and not text:
-            continue
-        elif plain and _HEADING.fullmatch(text):
-            removed = text == f"## {config.REMOVED_GROUP}"
-        elif plain and _STAND.fullmatch(text):
-            old.stand = old.stand or text
-        else:
-            raise MtgUtilsError(
-                f"Zeile {number}: eigener Inhalt im Wishlist-Block. Bitte nach "
-                "außerhalb des Blocks verschieben."
-            )
+    following = [s.start for s in sections[1:]]
+    for index, section in enumerate(sections):
+        table = lines[section.table.start : section.table.end]
+        removed = section.group == config.REMOVED_GROUP
+        _read_table(old, table, section.table.start + 1, removed)
+        intro = lines[section.start + 1 : section.table.start]
+        old.intro.setdefault(section.group, []).extend(intro)
+        if index < len(following):
+            between = lines[section.end : following[index]]
+            old.trailing.setdefault(section.group, []).extend(between)
     return old
 
 
@@ -193,50 +228,124 @@ def _merge(
     return groups, stats
 
 
-def _render(groups: dict[str, dict[str, dict[str, str]]], old: _Old) -> list[str]:
-    """Zeilen innerhalb des Blocks."""
+def _render(
+    groups: dict[str, dict[str, dict[str, str]]], old: _Old, newline: str
+) -> list[Line]:
+    """Alle Abschnitte samt den eigenen Zeilen dazwischen."""
     columns = _columns(old)
     specs = [old.specs.get(c, "---") for c in columns]
-    result: list[str] = []
+    result: list[Line] = []
+
+    def add(*texts: str) -> None:
+        result.extend(Line(text, newline) for text in texts)
+
     for group in (*_TYPE_GROUPS, config.REMOVED_GROUP):
-        if group not in groups:
-            continue
-        rows = [cells for _, cells in sorted(groups[group].items())]
-        heading = f"## {group}"
-        if group != config.REMOVED_GROUP:
-            heading += f" ({sum(int(c[config.AMOUNT_COLUMN]) for c in rows)})"
-        table = [[cells.get(c, "") for c in columns] for cells in rows]
-        # Gleicher Aufbau wie nach `prices`, damit ein zweiter Lauf nichts ändert.
-        result += [heading, *render(columns, specs, table), ""]
-        if old.stand:
-            result += [old.stand, ""]
+        rows = [cells for _, cells in sorted(groups.get(group, {}).items())]
+        if rows:
+            heading = f"## {group}"
+            if group != config.REMOVED_GROUP:
+                heading += f" ({sum(int(c[config.AMOUNT_COLUMN]) for c in rows)})"
+            add(heading)
+        result += old.intro.get(group, [])
+        if rows:
+            table = [[cells.get(c, "") for c in columns] for cells in rows]
+            # Gleicher Aufbau wie nach `prices`, damit ein zweiter Lauf nichts ändert.
+            add(*render(columns, specs, table), "")
+        result += old.trailing.get(group, [])
     return result
 
 
 def update(text: str, wishlist: Wishlist, cards: Mapping[str, Card]) -> tuple[str, Stats]:
-    """Wishlist-Block ersetzen oder ans Ende anhängen."""
+    """Wishlist-Abschnitte ersetzen oder ans Ende anhängen."""
     bom, lines, newline = split_lines(text)
-    found = _find_block(lines)
-    old = _Old()
-    if found:
-        start, end, list_id = found
-        if list_id != wishlist.list_id:
-            raise MtgUtilsError(
-                f"Der Block in der Notiz gehört zur Liste {list_id}, die Datei "
-                f"enthält Liste {wishlist.list_id}."
-            )
-        old = _read_block(lines, start, end)
-
+    lines = _remove_old_markers(lines)
+    sections = _find_sections(lines)
+    old = _read_sections(lines, sections)
     groups, stats = _merge(wishlist, cards, old)
-    block = [Line(t, newline) for t in _render(groups, old)]
-    if found:
-        result = [*lines[: start + 1], *block, *lines[end:]]
+    body = _render(groups, old, newline)
+
+    if sections:
+        before, after = lines[: sections[0].start], lines[sections[-1].end :]
     else:
-        result = list(lines)
-        if result:
-            result[-1] = Line(result[-1].text, result[-1].end or newline)
-            if result[-1].text.strip():
-                result.append(Line("", newline))
-        marker = config.START_MARKER.format(list_id=wishlist.list_id)
-        result += [Line(marker, newline), *block, Line(config.END_MARKER, newline)]
+        before, after = list(lines), []
+        if before and before[-1].text.strip():
+            before.append(Line("", newline))
+    result = [*before, *body, *after]
+    if not after:
+        while result and not result[-1].text.strip():
+            result.pop()
+    for index, line in enumerate(result):
+        if not line.end and (index < len(result) - 1 or not after):
+            result[index] = Line(line.text, newline)
     return bom + "".join(line.text + line.end for line in result), stats
+
+
+def _total(lines: list[Line]) -> str | None:
+    """Anzahl mal Trend über alle Karten der Wishlist, None ohne Preisspalte."""
+    cents = missing = 0
+    priced = False
+    for section in _find_sections(lines):
+        if section.group == config.REMOVED_GROUP:
+            continue
+        table = lines[section.table.start : section.table.end]
+        header = split_row(table[0].body)
+        priced = priced or config.TREND_COLUMN in header
+        for line in table[2:]:
+            cells = dict(zip(header, split_row(line.body)))
+            amount = cells.get(config.AMOUNT_COLUMN, "")
+            if not amount.isdecimal():
+                continue
+            price = _PRICE.fullmatch(cells.get(config.TREND_COLUMN, ""))
+            if price:
+                cents += int(amount) * (int(price[1]) * 100 + int(price[2]))
+            else:
+                missing += int(amount)
+    if not priced:
+        return None
+    total = f"{cents // 100},{cents % 100:02d} €"
+    if missing:
+        total = config.TOTAL_MISSING_TEMPLATE.format(total=total, count=missing)
+    return total
+
+
+def _insert_total(lines: list[Line], new: str, newline: str) -> None:
+    """Oben einfügen: hinter dem Frontmatter und gegebenenfalls der Stand-Zeile."""
+    position = frontmatter_end(lines)
+    probe = _skip_blank(lines, position)
+    added = [new]
+    if probe < len(lines) and _STAND.fullmatch(lines[probe].text.strip()):
+        position = _skip_blank(lines, probe + 1)
+        if position == probe + 1:
+            added.insert(0, "")
+    if position < len(lines) and lines[position].text.strip():
+        added.append("")
+    lines[position:position] = [Line(text, newline) for text in added]
+
+
+def set_total(text: str, add: bool = True) -> tuple[str, str | None]:
+    """Zeile mit der Trend-Summe aktualisieren, mit `add` auch neu anlegen."""
+    bom, lines, newline = split_lines(text)
+    existing = next(
+        (
+            b.start
+            for b in scan(lines)
+            if not (b.is_table or b.is_code)
+            and _TOTAL.fullmatch(lines[b.start].text.strip())
+        ),
+        None,
+    )
+    if existing is None and not add:
+        return text, None
+    total = _total(lines)
+    if total is None:
+        return text, None
+    new = config.TOTAL_TEMPLATE.format(total=total)
+    if existing is None:
+        final_end = lines[-1].end
+        _insert_total(lines, new, newline)
+        for line in lines[:-1]:
+            line.end = line.end or newline
+        lines[-1].end = final_end
+    else:
+        lines[existing] = Line(new, lines[existing].end)
+    return bom + "".join(line.text + line.end for line in lines), total
