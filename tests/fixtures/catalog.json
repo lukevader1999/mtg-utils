@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "createdAt": "2026-12-05T11:53:03+0100",
+  "products": [
+    {"idProduct": 1, "name": "Sol Ring"},
+    {"idProduct": 2, "name": "Sol Ring"},
+    {"idProduct": 3, "name": "Sol Ring"},
+    {"idProduct": 4, "name": "Delver of Secrets / Insectile Aberration"},
+    {"idProduct": 5, "name": "Fire // Ice"},
+    {"idProduct": 6, "name": "Goblin // Soldier"},
+    {"idProduct": 7, "name": "Goblin // Zombie"},
+    {"idProduct": 8, "name": "Priceless Card"}
+  ]
+}

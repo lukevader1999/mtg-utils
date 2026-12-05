@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "createdAt": "2026-12-05T00:53:03+0100",
+  "priceGuides": [
+    {"idProduct": 1, "low": 0.5, "trend": 0.84, "low-foil": 0.01},
+    {"idProduct": 2, "low": 0.3, "trend": 2.0},
+    {"idProduct": 3, "low": 0, "trend": null},
+    {"idProduct": 4, "low": 1.5, "trend": 1.56},
+    {"idProduct": 5, "low": 0.02, "trend": 0.19},
+    {"idProduct": 6, "low": 0.1, "trend": 0.2},
+    {"idProduct": 7, "low": 0.1, "trend": 0.2},
+    {"idProduct": 8, "low": null, "trend": 0}
+  ]
+}

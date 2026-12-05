@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mtg-prices"
+version = "0.1.0"
+description = "Cardmarket-Preise in Markdown-Notizen eintragen"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["mtg_prices"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
