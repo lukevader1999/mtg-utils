@@ -44,15 +44,17 @@ im Python-Programmordner ausführen.
 2. In den Plugin-Einstellungen einen neuen Befehl anlegen und je Betriebssystem
    den passenden Text hinterlegen (`<Projekt>` durch den absoluten Pfad ersetzen):
 
-       <Projekt>\.venv\Scripts\python.exe -m mtg_prices {{file_path:absolute}}    # Windows
-       <Projekt>/.venv/bin/python -m mtg_prices {{file_path:absolute}}            # macOS
+       <Projekt>\.venv\Scripts\python.exe -m mtg_prices "{{file_path:absolute}}"    # Windows (CMD)
+       <Projekt>/.venv/bin/python -m mtg_prices {{file_path:absolute}}              # macOS
 
    Die Kommentare mit `#` gehören nicht zum Befehl.
 3. Die Ausgabe als Benachrichtigung anzeigen lassen und bei Bedarf einen Hotkey vergeben.
-4. Mit einer Testnotiz prüfen, deren Pfad Leerzeichen und Umlaute enthält. Um
-   `{{file_path:absolute}}` zunächst keine Anführungszeichen setzen, das Plugin
-   maskiert Variablenwerte selbst. Ein Projektpfad mit Leerzeichen muss dagegen
-   gequotet werden (in PowerShell zusätzlich `&` davor).
+4. Mit einer Testnotiz prüfen, deren Pfad Leerzeichen und Umlaute enthält, am besten
+   zuerst mit `--dry-run`.
+   - Unter Windows sind die Anführungszeichen nötig, weil das Plugin bei CMD nichts
+     maskiert. Ohne sie meldet das Script `unrecognized arguments`.
+   - Unter macOS maskiert das Plugin selbst, daher ohne Anführungszeichen (ungetestet).
+   - Ein Projektpfad mit Leerzeichen muss ebenfalls in Anführungszeichen stehen.
 
 ## Tests
 

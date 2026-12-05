@@ -54,8 +54,10 @@ Das Script soll aus einer Notiz heraus über das Plugin
 Der Befehl verarbeitet die gerade geöffnete Notiz. Je Betriebssystem wird im Plugin
 der passende Befehl hinterlegt (`<Projekt>` = absoluter Pfad zum Projektordner):
 
-- Windows: `<Projekt>\.venv\Scripts\python.exe -m mtg_prices {{file_path:absolute}}`
+- Windows (CMD): `<Projekt>\.venv\Scripts\python.exe -m mtg_prices "{{file_path:absolute}}"`
+  Die Anführungszeichen sind nötig, weil das Plugin bei CMD nichts maskiert.
 - macOS: `<Projekt>/.venv/bin/python -m mtg_prices {{file_path:absolute}}`
+  Ohne Anführungszeichen, weil das Plugin hier selbst maskiert (noch zu testen).
 
 Anforderungen:
 - Pfade mit Leerzeichen und Umlauten funktionieren. Das Quoting, auch eines
