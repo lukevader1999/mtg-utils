@@ -21,7 +21,8 @@ from ..markdown import (
     split_row,
 )
 from . import config
-from .models import Card, Stats, Wishlist
+from ..cards import Card
+from .models import Stats, Wishlist
 from ..names import match_key
 
 _OLD_MARKER = re.compile(config.OLD_MARKER_PATTERN)

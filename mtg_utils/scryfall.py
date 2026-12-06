@@ -11,6 +11,10 @@ from .errors import MtgUtilsError
 
 USER_AGENT = "mtg-utils/0.2"
 TIMEOUT_SECONDS = 30
+# Suche mehrerer Karten nach Namen
+SCRYFALL_URL = "https://api.scryfall.com/cards/collection"
+BATCH_SIZE = 75
+DELAY_SECONDS = 0.5
 
 
 def request_json(url: str, payload: dict[str, Any] | None = None, not_found: str = "") -> Any:

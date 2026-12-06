@@ -27,7 +27,10 @@ Einschränkungen:
   keine neuen Anträge angenommen.
 
 ## 3. Aufruf
-    python -m mtg_utils prices <pfad/zur/notiz.md> [--dry-run] [--refresh]
+    python -m mtg_utils prices <pfad/zur/notiz.md> [--no-links] [--dry-run] [--refresh]
+
+- Vor den Preisen werden Kartennamen verlinkt ([links.md](links.md)), `--no-links` schaltet
+  das ab. Damit ändern sich auch Zellen der Spalte `Name` und Zeilen außerhalb von Tabellen.
 
 - `--dry-run`: Änderungen als Diff ausgeben, Datei nicht schreiben
 - `--refresh`: Cache ignorieren und neu herunterladen

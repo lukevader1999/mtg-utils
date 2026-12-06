@@ -15,13 +15,6 @@ class Wishlist:
     entries: tuple[Entry, ...]
 
 
-@dataclass(frozen=True)
-class Card:
-    name: str
-    type_line: str
-    url: str
-
-
 @dataclass
 class Stats:
     cards: int = 0

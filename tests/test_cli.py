@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from mtg_utils import cli
+from mtg_utils import cards, cli
 from mtg_utils.errors import MtgUtilsError
 from mtg_utils.prices import downloader
 from mtg_utils.prices.catalog import parse_catalog
@@ -13,6 +13,7 @@ NOTE = "| Name |\r\n|---|\r\n| Sol Ring |\r\n"
 @pytest.fixture
 def note(tmp_path, monkeypatch, catalog, guide):
     monkeypatch.setattr(cli, "load_data", lambda refresh: (catalog, guide))
+    monkeypatch.setattr(cards, "fetch", lambda names: {})
     path = tmp_path / "Länder Notiz.md"
     path.write_bytes(NOTE.encode())
     return path

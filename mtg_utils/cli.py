@@ -5,12 +5,14 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import files
+from . import cards as card_search
+from . import files, links
 from .collection import config as collection_config
 from .collection import moxfield
 from .collection.models import Collection
 from .errors import MtgUtilsError
 from .markdown import frontmatter_value
+from .names import match_key
 from .missing import compare as missing_compare
 from .missing import config as missing_config
 from .missing import note as missing_note
@@ -23,13 +25,16 @@ from .prices.models import Stats as PriceStats
 from .wants import config as wants_config
 from .wants import note as wants_note
 from .wants import parser as wants_parser
-from .wants import cards as wants_cards
+
+
+def load_catalog(refresh: bool) -> Catalog:
+    return downloader.load(
+        prices_config.CATALOG_URL, prices_config.CATALOG_FILE, parse_catalog, refresh
+    )
 
 
 def load_data(refresh: bool) -> tuple[Catalog, PriceGuide]:
-    catalog = downloader.load(
-        prices_config.CATALOG_URL, prices_config.CATALOG_FILE, parse_catalog, refresh
-    )
+    catalog = load_catalog(refresh)
     guide = downloader.load(
         prices_config.PRICE_GUIDE_URL,
         prices_config.PRICE_GUIDE_FILE,
@@ -46,8 +51,9 @@ def _apply(path: Path, original: bytes | None, old: str, new: str, dry_run: bool
         files.write(path, original, new.encode("utf-8"))
 
 
-def _add_prices(text: str, refresh: bool) -> tuple[str, PriceStats]:
-    catalog, guide = load_data(refresh)
+def _add_prices(
+    text: str, catalog: Catalog, guide: PriceGuide
+) -> tuple[str, PriceStats]:
     return table.transform(
         text, lambda name: pricing.lookup(name, catalog, guide), guide.created
     )
@@ -64,14 +70,60 @@ def _print_total(total: str | None) -> None:
         print(f"Trend-Summe: {total}")
 
 
+def _add_links(text: str, catalog: Catalog) -> tuple[str, list[str], list[str]]:
+    """Text mit Scryfall-Links, verlinkte und bei Scryfall unbekannte Namen."""
+    found: dict[str, str] = {}
+
+    def collect(name: str) -> None:
+        plain = name.replace("’", "'")
+        # Nur Namen aus dem Katalog gehen an Scryfall, sonstiger Text bleibt lokal.
+        if catalog.find(plain):
+            found[name] = plain
+
+    links.transform(text, collect)
+    cards = card_search.fetch(found.values()) if found else {}
+    linked: list[str] = []
+
+    def replace(name: str) -> str | None:
+        card = cards.get(match_key(found[name])) if name in found else None
+        if card is None:
+            return None
+        linked.append(name)
+        return links.link(name, card.url)
+
+    new = links.transform(text, replace)
+    unknown = [n for n, plain in found.items() if match_key(plain) not in cards]
+    return new, linked, unknown
+
+
+def _print_links(linked: list[str], unknown: list[str]) -> None:
+    print(f"Neu verlinkt: {len(linked)}")
+    if unknown:
+        print(f"Ohne Link, nicht gefunden: {', '.join(unknown)}")
+
+
+def run_links(args: argparse.Namespace) -> None:
+    path = args.note.resolve()
+    original, text = files.read_text(path)
+    new, linked, unknown = _add_links(text, load_catalog(args.refresh))
+    _apply(path, original, text, new, args.dry_run)
+    _print_links(linked, unknown)
+
+
 def run_prices(args: argparse.Namespace) -> None:
     path = args.note.resolve()
     original, text = files.read_text(path)
-    new, stats = _add_prices(text, args.refresh)
+    catalog, guide = load_data(args.refresh)
+    new, link_result = text, None
+    if not args.no_links:
+        new, *link_result = _add_links(new, catalog)
+    new, stats = _add_prices(new, catalog, guide)
     # Eine vorhandene Trend-Summe der Wishlist bleibt so aktuell.
     new, total = wants_note.set_total(new, add=False)
     _apply(path, original, text, new, args.dry_run)
     _print_prices(stats)
+    if link_result:
+        _print_links(*link_result)
     _print_total(total)
 
 
@@ -93,11 +145,11 @@ def run_wants(args: argparse.Namespace) -> None:
     original, text = files.read_text(path) if path.exists() else (None, "")
     _, html = files.read_text(_wishlist_page(args.page, path, text), "Wishlist-Seite")
     wishlist = wants_parser.parse(html)
-    cards = wants_cards.fetch(entry.name for entry in wishlist.entries)
+    cards = card_search.fetch(entry.name for entry in wishlist.entries)
     new, stats = wants_note.update(text, wishlist, cards)
     price_stats = None
     if not args.no_prices:
-        new, price_stats = _add_prices(new, args.refresh)
+        new, price_stats = _add_prices(new, *load_data(args.refresh))
     new, total = wants_note.set_total(new)
     _apply(path, original, text, new, args.dry_run)
     print(
@@ -170,7 +222,7 @@ def run_missing(args: argparse.Namespace) -> None:
     new, stats = missing_note.update(text, set_code, len(cards), missing)
     price_stats = None
     if not args.no_prices and missing:
-        new, price_stats = _add_prices(new, args.refresh)
+        new, price_stats = _add_prices(new, *load_data(args.refresh))
         new = missing_note.sort_by_price(new)
     new, total = missing_note.set_total(new)
     _apply(path, original, text, new, args.dry_run)
@@ -204,7 +256,18 @@ def _arguments() -> argparse.ArgumentParser:
         help="Cardmarket-Preise in eine Notiz eintragen",
     )
     prices.add_argument("note", type=Path, help="Pfad zur Markdown-Notiz")
+    prices.add_argument(
+        "--no-links", action="store_true", help="Keine Scryfall-Links eintragen"
+    )
     prices.set_defaults(run=run_prices)
+
+    link_names = commands.add_parser(
+        "links",
+        parents=[common, price_data],
+        help="Kartennamen mit Scryfall verlinken",
+    )
+    link_names.add_argument("note", type=Path, help="Pfad zur Markdown-Notiz")
+    link_names.set_defaults(run=run_links)
 
     wants = commands.add_parser(
         "wants",

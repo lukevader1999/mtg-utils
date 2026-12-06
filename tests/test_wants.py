@@ -7,9 +7,10 @@ from mtg_utils import cli
 from mtg_utils.errors import MtgUtilsError
 from mtg_utils.markdown import frontmatter_value, split_row
 from mtg_utils import scryfall
-from mtg_utils.wants import cards as wants_cards
+from mtg_utils import cards as wants_cards
 from mtg_utils.wants import note, parser
-from mtg_utils.wants.models import Card, Entry, Wishlist
+from mtg_utils.cards import Card
+from mtg_utils.wants.models import Entry, Wishlist
 from mtg_utils.names import match_key
 
 PAGE = Path(__file__).parent / "fixtures" / "wants.html"

@@ -35,6 +35,8 @@ class Block:
     end: int
     is_table: bool = False
     is_code: bool = False
+    is_indented: bool = False
+    """Nur wegen der Einrückung Code, etwa auch ein verschachtelter Listenpunkt."""
 
 
 def depth(prefix: str) -> int:
@@ -200,7 +202,8 @@ def scan(lines: list[Line]) -> Iterator[Block]:
                 yield Block(index, end, is_table=True)
                 index = end
                 continue
-            yield Block(index, index + 1, is_code=_is_indented_code(line.prefix))
+            indented = _is_indented_code(line.prefix)
+            yield Block(index, index + 1, is_code=indented, is_indented=indented)
         index += 1
 
 

@@ -3,6 +3,7 @@
 Werkzeuge rund um Magic: The Gathering für Markdown-Notizen:
 
 - `prices` trägt Cardmarket-Preise in die Tabellen einer Notiz ein.
+- `links` verlinkt Kartennamen einer Notiz mit Scryfall.
 - `wants` übernimmt eine Cardmarket-Wishlist als Tabellen in eine Notiz.
 - `missing` zeigt, welche Rares/Mythics eines Sets in der Moxfield-Sammlung fehlen.
 
@@ -26,6 +27,11 @@ macOS:
 einen Zertifikatsfehler (Python von python.org), einmal `Install Certificates.command`
 im Python-Programmordner ausführen.
 
+Damit der Befehl `mtg-utils` überall verfügbar ist (z. B. für Obsidian), zusätzlich mit
+[pipx](https://pipx.pypa.io) installieren:
+
+    pipx install --editable .
+
 Wer vorher `mtg-prices` installiert hatte, führt den `pip install`-Befehl erneut aus und
 ändert den Befehl im Obsidian-Plugin (siehe unten).
 
@@ -33,7 +39,8 @@ Wer vorher `mtg-prices` installiert hatte, führt den `pip install`-Befehl erneu
 
 Windows (unter macOS `.venv/bin/python`):
 
-    .venv\Scripts\python -m mtg_utils prices <notiz.md> [--dry-run] [--refresh]
+    .venv\Scripts\python -m mtg_utils prices <notiz.md> [--no-links] [--dry-run] [--refresh]
+    .venv\Scripts\python -m mtg_utils links <notiz.md> [--dry-run] [--refresh]
     .venv\Scripts\python -m mtg_utils wants <notiz.md> [--page <wishlist.html>] [--no-prices] [--refresh] [--dry-run]
     .venv\Scripts\python -m mtg_utils missing <notiz.md> [--set <code>] [--collection <csv>] [--rarity rare,mythic] [--no-prices] [--export] [--refresh] [--dry-run]
 
@@ -92,22 +99,37 @@ Relative Pfade gelten ab dem Ordner der Notiz. `--page` übergeht das Frontmatte
 - Die Preise sind ungefilterte Richtwerte: das Minimum über alle Drucke, ohne
   Rücksicht auf Sprache, Zustand oder Verkäuferland.
 
+## Karten verlinken (`links`)
+
+Aus `- Sol Ring (Ramp)` wird `- [Sol Ring](<Scryfall-URL>) (Ramp)`. `prices` macht das
+automatisch mit (abschaltbar mit `--no-links`). Die Regeln stehen in
+[specs/links.md](specs/links.md).
+
+- Der Name muss am Anfang einer Zeile oder eines Listenpunkts stehen (auch `A + B`)
+  oder in der Tabellenspalte `Name`. Fließtext und Überschriften bleiben unverändert.
+- Der Name muss englisch und richtig geschrieben sein, inklusive Groß-/Kleinschreibung.
+- An Scryfall gehen nur Namen, die im Cardmarket-Katalog stehen.
+
 ## Obsidian
 
 1. Das Plugin [Shell commands](obsidian://show-plugin?id=obsidian-shellcommands)
    installieren und aktivieren.
-2. In den Plugin-Einstellungen je Utility einen Befehl anlegen (`<Projekt>` durch den
-   absoluten Pfad ersetzen).
+2. In den Plugin-Einstellungen je Utility einen Befehl anlegen (setzt die
+   pipx-Installation von oben voraus).
 
    Windows (CMD):
 
-       <Projekt>\.venv\Scripts\python.exe -m mtg_utils prices "{{file_path:absolute}}"
-       <Projekt>\.venv\Scripts\python.exe -m mtg_utils wants "{{file_path:absolute}}"
+       mtg-utils prices "{{file_path:absolute}}"
+       mtg-utils links "{{file_path:absolute}}"
+       mtg-utils wants "{{file_path:absolute}}"
+       mtg-utils missing "{{file_path:absolute}}"
 
-   macOS:
+   macOS (ungetestet):
 
-       <Projekt>/.venv/bin/python -m mtg_utils prices {{file_path:absolute}}
-       <Projekt>/.venv/bin/python -m mtg_utils wants {{file_path:absolute}}
+       mtg-utils prices {{file_path:absolute}}
+       mtg-utils links {{file_path:absolute}}
+       mtg-utils wants {{file_path:absolute}}
+       mtg-utils missing {{file_path:absolute}}
 
 3. Die Ausgabe als Benachrichtigung anzeigen lassen und bei Bedarf einen Hotkey vergeben.
 4. Mit einer Testnotiz prüfen, deren Pfad Leerzeichen und Umlaute enthält, am besten
@@ -115,7 +137,7 @@ Relative Pfade gelten ab dem Ordner der Notiz. `--page` übergeht das Frontmatte
    - Unter Windows sind die Anführungszeichen nötig, weil das Plugin bei CMD nichts
      maskiert. Ohne sie meldet das Script `unrecognized arguments`.
    - Unter macOS maskiert das Plugin selbst, daher ohne Anführungszeichen (ungetestet).
-   - Ein Projektpfad mit Leerzeichen muss ebenfalls in Anführungszeichen stehen.
+   - Findet Obsidian `mtg-utils` nicht, `pipx ensurepath` ausführen und Obsidian neu starten.
 
 ## Tests
 
