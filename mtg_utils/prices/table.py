@@ -21,9 +21,10 @@ from .models import RowValues, Stats
 Lookup = Callable[[str], RowValues]
 
 _STAND = re.compile(config.STAND_PATTERN)
+_PRICE = re.compile(config.PRICE_PATTERN)
 
 
-def _target_columns(header: list[str]) -> tuple[list[str], list[int | None]]:
+def _target_columns(header: list[str], remarks: bool) -> tuple[list[str], list[int | None]]:
     """Neue Kopfzeile und je Spalte der Index der alten Spalte (None = neu)."""
     columns: list[tuple[str, int | None]] = [(name, i) for i, name in enumerate(header)]
     if config.OLD_PRICE_COLUMN in header:
@@ -37,15 +38,25 @@ def _target_columns(header: list[str]) -> tuple[list[str], list[int | None]]:
     for name in (config.LOW_COLUMN, config.TREND_COLUMN, config.LINK_COLUMN):
         if name not in [n for n, _ in columns]:
             columns.append((name, None))
+    if remarks and not any(n in config.REMARKS_NAMES for n, _ in columns):
+        columns.append((config.REMARKS_NAMES[0], None))
     return [n for n, _ in columns], [i for _, i in columns]
 
 
+def _expensive_first(price: str) -> tuple[bool, int]:
+    """Sortierschlüssel; Zeilen ohne Preis stehen zuletzt."""
+    match = _PRICE.fullmatch(price)
+    if not match:
+        return True, 0
+    return False, -(int(match[1]) * 100 + int(match[2]))
+
+
 def _rewrite_table(
-    table: list[Line], first_line_number: int, lookup: Lookup, stats: Stats
+    table: list[Line], first_line_number: int, lookup: Lookup, stats: Stats, remarks: bool, sort: bool
 ) -> list[Line]:
     header = split_row(table[0].body)
     specs = split_row(table[1].body)
-    new_header, sources = _target_columns(header)
+    new_header, sources = _target_columns(header, remarks)
     name_index = header.index(config.NAME_COLUMN)
 
     rows = []
@@ -72,10 +83,16 @@ def _rewrite_table(
             }
         rows.append(
             [
-                targets[column] if column in targets else cells[source]
+                targets[column]
+                if column in targets
+                else "" if source is None else cells[source]
                 for column, source in zip(new_header, sources)
             ]
         )
+
+    if sort:
+        trend = new_header.index(config.TREND_COLUMN)
+        rows.sort(key=lambda row: _expensive_first(row[trend]))
 
     new_specs = ["---" if i is None else specs[i] for i in sources]
     rendered = render(new_header, new_specs, rows)
@@ -125,7 +142,13 @@ def _set_stand(lines: list[Line], stand: str, newline: str) -> list[Line]:
     return result
 
 
-def transform(text: str, lookup: Lookup, stand_date: date) -> tuple[str, Stats]:
+def transform(
+    text: str,
+    lookup: Lookup,
+    stand_date: date,
+    remarks: bool = False,
+    sort: bool = False,
+) -> tuple[str, Stats]:
     """Alle Tabellen mit Spalte `Name` aktualisieren."""
     bom, lines, newline = split_lines(text)
     stats = Stats()
@@ -135,7 +158,7 @@ def transform(text: str, lookup: Lookup, stand_date: date) -> tuple[str, Stats]:
         part = lines[block.start : block.end]
         if block.is_table and config.NAME_COLUMN in split_row(part[0].body):
             stats.tables += 1
-            part = _rewrite_table(part, block.start + 1, lookup, stats)
+            part = _rewrite_table(part, block.start + 1, lookup, stats, remarks, sort)
         result.extend(part)
 
     if not stats.tables:

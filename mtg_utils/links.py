@@ -45,6 +45,16 @@ def _name(text: str, replace: Replace) -> tuple[str, bool]:
         new = replace(name)
         if new is not None:
             return new + text[len(name) :], end < len(text)
+    # Der Satz geht hinter dem Namen weiter. Einzelne Wörter zählen hier nicht,
+    # zu viele Satzanfänge wären sonst Karten.
+    words = list(re.finditer(r"\S+", text))
+    for count in range(len(words) - 1, 1, -1):
+        name = text[: words[count - 1].end()]
+        if not words[count].group()[0].islower() or "[" in name:
+            continue
+        new = replace(name)
+        if new is not None:
+            return new + text[len(name) :], True
     return text, _COMMENT.search(text) is not None
 
 

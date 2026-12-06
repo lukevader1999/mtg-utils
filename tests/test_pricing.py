@@ -41,3 +41,10 @@ def test_link_contains_encoded_catalog_name(catalog, guide):
         "[Cardmarket](https://www.cardmarket.com/en/Magic/Products/Search"
         "?searchString=Fire%20%2F%2F%20Ice)"
     )
+
+
+def test_sort_is_numeric():
+    from mtg_utils.prices.table import _expensive_first
+
+    prices = ["9,00 €", "Kein Preis verfügbar", "10,50 €"]
+    assert sorted(prices, key=_expensive_first) == ["10,50 €", "9,00 €", prices[1]]

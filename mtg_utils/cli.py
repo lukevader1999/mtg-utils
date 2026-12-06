@@ -52,10 +52,17 @@ def _apply(path: Path, original: bytes | None, old: str, new: str, dry_run: bool
 
 
 def _add_prices(
-    text: str, catalog: Catalog, guide: PriceGuide
+    text: str,
+    catalog: Catalog,
+    guide: PriceGuide,
+    remarks: bool = False,
+    sort: bool = False,
 ) -> tuple[str, PriceStats]:
     return table.transform(
-        text, lambda name: pricing.lookup(name, catalog, guide), guide.created
+        text, lambda name: pricing.lookup(name, catalog, guide),
+        guide.created,
+        remarks,
+        sort,
     )
 
 
@@ -117,7 +124,7 @@ def run_prices(args: argparse.Namespace) -> None:
     new, link_result = text, None
     if not args.no_links:
         new, *link_result = _add_links(new, catalog)
-    new, stats = _add_prices(new, catalog, guide)
+    new, stats = _add_prices(new, catalog, guide, remarks=True, sort=not args.no_sort)
     # Eine vorhandene Trend-Summe der Wishlist bleibt so aktuell.
     new, total = wants_note.set_total(new, add=False)
     _apply(path, original, text, new, args.dry_run)
@@ -258,6 +265,9 @@ def _arguments() -> argparse.ArgumentParser:
     prices.add_argument("note", type=Path, help="Pfad zur Markdown-Notiz")
     prices.add_argument(
         "--no-links", action="store_true", help="Keine Scryfall-Links eintragen"
+    )
+    prices.add_argument(
+        "--no-sort", action="store_true", help="Reihenfolge der Tabellenzeilen behalten"
     )
     prices.set_defaults(run=run_prices)
 

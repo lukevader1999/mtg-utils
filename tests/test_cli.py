@@ -48,3 +48,25 @@ def test_invalid_download_is_not_cached(tmp_path, monkeypatch, content):
     with pytest.raises(MtgUtilsError):
         downloader.load("u", "c.json", parse_catalog, cache_dir=tmp_path)
     assert os.listdir(tmp_path) == []
+
+
+def test_adds_remarks_column_and_keeps_entries(note):
+    assert cli.main(["prices", str(note)]) == 0
+    text = note.read_text(encoding="utf-8")
+    assert text.count("Bemerkungen") == 1
+    row = next(line for line in text.splitlines() if "Sol Ring |" in line)
+    note.write_text(text.replace(row, row.rstrip(" |") + " | behalten |"), encoding="utf-8")
+    assert cli.main(["prices", str(note)]) == 0
+    again = note.read_text(encoding="utf-8")
+    assert again.count("Bemerkungen") == 1 and "behalten" in again
+
+
+def test_sorts_by_trend_unless_disabled(note):
+    source = "| Name |\n|---|\n| Unbekannt |\n| Sol Ring |\n"
+    note.write_text(source, encoding="utf-8")
+    assert cli.main(["prices", str(note), "--no-sort"]) == 0
+    text = note.read_text(encoding="utf-8")
+    assert text.index("Unbekannt") < text.index("Sol Ring")
+    assert cli.main(["prices", str(note)]) == 0
+    text = note.read_text(encoding="utf-8")
+    assert text.index("Sol Ring") < text.index("Unbekannt")

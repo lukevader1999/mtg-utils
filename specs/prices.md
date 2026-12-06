@@ -27,7 +27,7 @@ Einschränkungen:
   keine neuen Anträge angenommen.
 
 ## 3. Aufruf
-    python -m mtg_utils prices <pfad/zur/notiz.md> [--no-links] [--dry-run] [--refresh]
+    python -m mtg_utils prices <pfad/zur/notiz.md> [--no-links] [--no-sort] [--dry-run] [--refresh]
 
 - Vor den Preisen werden Kartennamen verlinkt ([links.md](links.md)), `--no-links` schaltet
   das ab. Damit ändern sich auch Zellen der Spalte `Name` und Zeilen außerhalb von Tabellen.
@@ -46,10 +46,16 @@ geöffnete Notiz:
 - Tabellen in Codeblöcken, andere Tabellen und sämtlicher übriger Text bleiben unverändert.
 - Zielspalten: `Preis low`, `Preis Trend` und `Link`.
 - Fehlende Zielspalten werden rechts angefügt.
+- Der Befehl `prices` fügt rechts eine leere Spalte `Bemerkungen` an, wenn weder sie noch
+  `Bemerkung` vorhanden ist. Ihr Inhalt wird nie geändert. `wants` und `missing` legen sie
+  nicht an.
 - Eine vorhandene Spalte `Preis` wird an derselben Position durch `Preis low` und
   `Preis Trend` ersetzt. Enthält sie Werte, werden diese verworfen.
 - Vorhandene Werte in den Zielspalten werden bei jedem Lauf überschrieben.
 - Bei Zeilen mit leerem Namen bleiben die Zielspalten leer.
+- Der Befehl `prices` sortiert die Zeilen jeder Tabelle nach `Preis Trend` absteigend,
+  Zeilen ohne Preis zuletzt, bei Gleichstand in der bisherigen Reihenfolge. `--no-sort`
+  schaltet das ab. `wants` und `missing` behalten ihre eigene Sortierung.
 - Die Spaltenreihenfolge der übrigen Spalten bleibt erhalten.
 - Bearbeitete Tabellen werden sauber ausgerichtet ausgegeben.
 

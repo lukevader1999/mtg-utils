@@ -355,5 +355,9 @@ def test_sync_writes_total_and_prices_keeps_it(synced, capsys):
     first = target.read_text(encoding="utf-8")
     assert first.startswith(f"{STAND}\n\n*Wishlist Trend-Summe: ")
     assert "Trend-Summe: " in capsys.readouterr().out
-    assert cli.main(["prices", str(target)]) == 0
-    assert target.read_text(encoding="utf-8") == first
+    assert cli.main(["prices", str(target), "--no-sort"]) == 0
+    # `prices` ergänzt nur die Spalte `Bemerkungen`; Summe und Wishlist bleiben stabil.
+    priced = target.read_text(encoding="utf-8")
+    assert priced.startswith(first[: first.index("|")]) and "Bemerkungen" in priced
+    synced()
+    assert target.read_text(encoding="utf-8") == priced

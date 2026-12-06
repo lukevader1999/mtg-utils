@@ -15,7 +15,9 @@ Verlinkt wird ein Name nur
 - in Kombos `A + B + C`,
 - in der Tabellenspalte `Name`.
 
-Hinter dem Namen darf nur ein Kommentar folgen: `(...)`, ` - ...` oder `: ...`.
+Hinter dem Namen darf ein Kommentar folgen: `(...)`, ` - ...` oder `: ...`. Läuft der Satz
+ohne Trenner weiter, zählen nur Namen aus mindestens zwei Wörtern, auf die ein klein
+geschriebenes Wort folgt (`The Millennium Calendar is ...`).
 Frontmatter, Codeblöcke, Überschriften, vorhandene Links und Wikilinks bleiben unverändert.
 
 ## Abgleich

@@ -21,6 +21,12 @@ def test_list_items_combos_and_comments():
     )
 
 
+def test_name_followed_by_prose():
+    assert run("1. Thopter Foundry is funny\n") == "1. <Thopter Foundry> is funny\n"
+    # Einzelne Wörter brauchen einen Kommentar-Trenner.
+    assert run("- Opt is a word\n") == "- Opt is a word\n"
+
+
 def test_leaves_other_text_alone():
     text = (
         "---\nx:\n- Opt\n---\n# Opt\nI like Sol Ring\n```\n    - Opt\n```\n"

@@ -39,7 +39,7 @@ Wer vorher `mtg-prices` installiert hatte, führt den `pip install`-Befehl erneu
 
 Windows (unter macOS `.venv/bin/python`):
 
-    .venv\Scripts\python -m mtg_utils prices <notiz.md> [--no-links] [--dry-run] [--refresh]
+    .venv\Scripts\python -m mtg_utils prices <notiz.md> [--no-links] [--no-sort] [--dry-run] [--refresh]
     .venv\Scripts\python -m mtg_utils links <notiz.md> [--dry-run] [--refresh]
     .venv\Scripts\python -m mtg_utils wants <notiz.md> [--page <wishlist.html>] [--no-prices] [--refresh] [--dry-run]
     .venv\Scripts\python -m mtg_utils missing <notiz.md> [--set <code>] [--collection <csv>] [--rarity rare,mythic] [--no-prices] [--export] [--refresh] [--dry-run]
@@ -95,6 +95,8 @@ Relative Pfade gelten ab dem Ordner der Notiz. `--page` übergeht das Frontmatte
 - Bearbeitet werden Tabellen mit einer Spalte `Name`, als Text oder `[Name](url)`.
 - Die Spalten `Preis low`, `Preis Trend` und `Link` werden bei jedem Lauf überschrieben,
   auch eine schon vorhandene eigene Spalte `Link`. Eine Spalte `Preis` wird ersetzt.
+- `prices` legt außerdem eine Spalte `Bemerkungen` für eigene Notizen an.
+- Die Tabellen werden nach `Preis Trend` absteigend sortiert (`--no-sort` schaltet das ab).
 - Der Stand der Preisdaten steht einmal ganz oben in der Notiz.
 - Die Preise sind ungefilterte Richtwerte: das Minimum über alle Drucke, ohne
   Rücksicht auf Sprache, Zustand oder Verkäuferland.

@@ -21,6 +21,9 @@ NAME_COLUMN = "Name"
 OLD_PRICE_COLUMN = "Preis"
 LOW_COLUMN = "Preis low"
 TREND_COLUMN = "Preis Trend"
+PRICE_PATTERN = r"(\d+),(\d{2}) €"
+# Für eigene Notizen; angelegt wird der erste Name, falls keiner vorhanden ist
+REMARKS_NAMES = ("Bemerkungen", "Bemerkung")
 LINK_COLUMN = "Link"
 
 LINK_TEXT = "Cardmarket"
