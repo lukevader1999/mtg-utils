@@ -22,7 +22,7 @@ from ..markdown import (
 )
 from . import config
 from .models import Card, Stats, Wishlist
-from .names import match_key
+from ..names import match_key
 
 _OLD_MARKER = re.compile(config.OLD_MARKER_PATTERN)
 _PRICE = re.compile(config.PRICE_PATTERN)

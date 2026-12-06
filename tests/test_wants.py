@@ -6,9 +6,11 @@ import pytest
 from mtg_utils import cli
 from mtg_utils.errors import MtgUtilsError
 from mtg_utils.markdown import frontmatter_value, split_row
-from mtg_utils.wants import note, parser, scryfall
+from mtg_utils import scryfall
+from mtg_utils.wants import cards as wants_cards
+from mtg_utils.wants import note, parser
 from mtg_utils.wants.models import Card, Entry, Wishlist
-from mtg_utils.wants.names import match_key
+from mtg_utils.names import match_key
 
 PAGE = Path(__file__).parent / "fixtures" / "wants.html"
 
@@ -196,7 +198,7 @@ def test_damaged_section_aborts(change, message):
 def test_scryfall_batches_and_matches(monkeypatch):
     sent = []
 
-    def post(payload):
+    def post(url, payload):
         sent.append(payload["identifiers"])
         card = {
             "name": DELVER,
@@ -205,17 +207,17 @@ def test_scryfall_batches_and_matches(monkeypatch):
         }
         return {"data": [card]}
 
-    monkeypatch.setattr(scryfall, "_post", post)
-    monkeypatch.setattr(scryfall.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(scryfall, "request_json", post)
+    monkeypatch.setattr(wants_cards.time, "sleep", lambda seconds: None)
     names = ["Delver of Secrets / Insectile Aberration"] + [f"Karte {i}" for i in range(80)]
-    cards = scryfall.fetch(names)
+    cards = wants_cards.fetch(names)
     assert [len(batch) for batch in sent] == [75, 6]
     assert sent[0][0] == {"name": "Delver of Secrets"}
     assert cards[match_key(names[0])].url == "https://scryfall.com/card/a/1/x"
 
 
 def test_cli_creates_note_and_dry_run_writes_nothing(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(scryfall, "fetch", lambda names: CARDS)
+    monkeypatch.setattr(wants_cards, "fetch", lambda names: CARDS)
     target = tmp_path / "Wunsch Länder.md"
     assert cli.main(["wants", str(target), "--page", str(PAGE), "--dry-run"]) == 0
     assert os.listdir(tmp_path) == []
@@ -251,7 +253,7 @@ def test_frontmatter_value_missing(text):
 
 @pytest.mark.parametrize("relative", [True, False])
 def test_cli_reads_page_from_frontmatter(tmp_path, monkeypatch, relative):
-    monkeypatch.setattr(scryfall, "fetch", lambda names: CARDS)
+    monkeypatch.setattr(wants_cards, "fetch", lambda names: CARDS)
     page = tmp_path / "Meine Liste.html"
     page.write_bytes(PAGE.read_bytes())
     head = f"---\nwants-page: {page.name if relative else page}\n---\n"
@@ -273,7 +275,7 @@ def test_cli_without_page_explains_property(tmp_path, capsys):
 
 @pytest.fixture
 def synced(tmp_path, monkeypatch):
-    monkeypatch.setattr(scryfall, "fetch", lambda names: CARDS)
+    monkeypatch.setattr(wants_cards, "fetch", lambda names: CARDS)
     target = tmp_path / "Notiz.md"
 
     def run(*options):

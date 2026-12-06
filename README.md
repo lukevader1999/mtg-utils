@@ -4,6 +4,7 @@ Werkzeuge rund um Magic: The Gathering für Markdown-Notizen:
 
 - `prices` trägt Cardmarket-Preise in die Tabellen einer Notiz ein.
 - `wants` übernimmt eine Cardmarket-Wishlist als Tabellen in eine Notiz.
+- `missing` zeigt, welche Rares/Mythics eines Sets in der Moxfield-Sammlung fehlen.
 
 Die Details stehen in [SPEC.md](SPEC.md).
 
@@ -34,9 +35,27 @@ Windows (unter macOS `.venv/bin/python`):
 
     .venv\Scripts\python -m mtg_utils prices <notiz.md> [--dry-run] [--refresh]
     .venv\Scripts\python -m mtg_utils wants <notiz.md> [--page <wishlist.html>] [--no-prices] [--refresh] [--dry-run]
+    .venv\Scripts\python -m mtg_utils missing <notiz.md> [--set <code>] [--collection <csv>] [--rarity rare,mythic] [--no-prices] [--export] [--refresh] [--dry-run]
 
 - `--dry-run` zeigt die Änderungen als Diff und schreibt nichts.
 - `--refresh` lädt die Preisdaten neu, sonst gilt der Cache in `.cache/` 24 Stunden.
+
+## Fehlende Karten eines Sets (`missing`)
+
+1. In Moxfield die Collection als CSV exportieren und in `data/` ablegen (der Ordner ist
+   in `.gitignore`). Es gilt die neueste `*.csv` dort. Alternativ `--collection <csv>` oder
+   im Frontmatter `collection-file: <Pfad>`.
+2. `missing <notiz.md> --set <code>` ausführen (z. B. `hob`). Der Set-Code kann auch im
+   Frontmatter stehen: `missing-set: hob`.
+3. Die Notiz enthält je Seltenheit eine Tabelle der fehlenden Karten mit Scryfall-Link und
+   Cardmarket-Preisen, die teuersten oben. Als "vorhanden" zählt jeder Druck der Karte.
+4. Neue Karten sind in der Spalte `Kaufen` mit `x` vorgemerkt. Zum Ausschließen das `x`
+   löschen, das bleibt beim erneuten Lauf erhalten. Die Trend-Summe oben
+   nennt die markierten und alle fehlenden Karten. `missing <notiz.md> --export` schreibt sie als
+   `<notiz>-wants.txt` (`1 <Name>` je Zeile) für den Wants-Import auf Cardmarket.
+5. Erneutes Ausführen aktualisiert die Tabellen. Markierungen und eigene Spalten bleiben,
+   inzwischen vorhandene Karten verschwinden. An Scryfall gehen nur Set-Code und
+   Seltenheit, nie die Sammlung.
 
 ## Wishlist übernehmen (`wants`)
 

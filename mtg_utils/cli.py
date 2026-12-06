@@ -6,8 +6,15 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from . import files
+from .collection import config as collection_config
+from .collection import moxfield
+from .collection.models import Collection
 from .errors import MtgUtilsError
 from .markdown import frontmatter_value
+from .missing import compare as missing_compare
+from .missing import config as missing_config
+from .missing import note as missing_note
+from .missing import search as missing_search
 from .prices import config as prices_config
 from .prices import downloader, pricing, table
 from .prices.catalog import Catalog, parse_catalog, parse_price_guide
@@ -16,7 +23,7 @@ from .prices.models import Stats as PriceStats
 from .wants import config as wants_config
 from .wants import note as wants_note
 from .wants import parser as wants_parser
-from .wants import scryfall
+from .wants import cards as wants_cards
 
 
 def load_data(refresh: bool) -> tuple[Catalog, PriceGuide]:
@@ -86,7 +93,7 @@ def run_wants(args: argparse.Namespace) -> None:
     original, text = files.read_text(path) if path.exists() else (None, "")
     _, html = files.read_text(_wishlist_page(args.page, path, text), "Wishlist-Seite")
     wishlist = wants_parser.parse(html)
-    cards = scryfall.fetch(entry.name for entry in wishlist.entries)
+    cards = wants_cards.fetch(entry.name for entry in wishlist.entries)
     new, stats = wants_note.update(text, wishlist, cards)
     price_stats = None
     if not args.no_prices:
@@ -103,6 +110,78 @@ def run_wants(args: argparse.Namespace) -> None:
     if price_stats:
         _print_prices(price_stats)
     _print_total(total)
+
+
+def _collection_file(option: Path | None, note: Path, text: str) -> Path:
+    """`--collection`, sonst Frontmatter, sonst der neueste CSV-Export in `data/`."""
+    if option:
+        return option
+    value = frontmatter_value(text, missing_config.COLLECTION_PROPERTY)
+    if value:
+        return note.parent / Path(value).expanduser()
+    exports = sorted(
+        collection_config.DATA_DIR.glob("*.csv"), key=lambda p: p.stat().st_mtime
+    )
+    if not exports:
+        raise MtgUtilsError(
+            f"Keine Sammlung gefunden. CSV in '{collection_config.DATA_DIR}' ablegen, "
+            f"im Frontmatter '{missing_config.COLLECTION_PROPERTY}: <Pfad>' eintragen "
+            "oder --collection angeben."
+        )
+    return exports[-1]
+
+
+def _load_collection(path: Path) -> Collection:
+    _, text = files.read_text(path, "Sammlung")
+    return moxfield.parse(text)
+
+
+def run_missing(args: argparse.Namespace) -> None:
+    path = args.note.resolve()
+    original, text = files.read_text(path) if path.exists() else (None, "")
+    if args.export:
+        names = missing_note.marked_names(text)
+        if not names:
+            raise MtgUtilsError(
+                f"Keine Karte markiert (Spalte '{missing_config.BUY_COLUMN}' ausfüllen)."
+            )
+        target = path.with_name(path.stem + missing_config.EXPORT_SUFFIX)
+        content = "".join(f"1 {name}\n" for name in names)
+        if args.dry_run:
+            print(content, end="")
+        else:
+            old = target.read_bytes() if target.exists() else None
+            files.write(target, old, content.encode("utf-8"))
+        print(f"Wants-Liste: {len(names)} Karten -> {target.name}")
+        return
+
+    set_code = args.set or frontmatter_value(text, missing_config.SET_PROPERTY)
+    if not set_code:
+        raise MtgUtilsError(
+            f"Kein Set. --set angeben oder im Frontmatter "
+            f"'{missing_config.SET_PROPERTY}: <code>' eintragen."
+        )
+    collection = _load_collection(_collection_file(args.collection, path, text))
+    rarities = tuple(r.strip().lower() for r in args.rarity.split(",") if r.strip())
+    cards = missing_search.fetch_set(set_code, rarities)
+    if not cards:
+        raise MtgUtilsError(f"Keine Karten für Set '{set_code}' mit Seltenheit {args.rarity}.")
+    missing = missing_compare.missing_cards(cards, collection)
+    new, stats = missing_note.update(text, set_code, len(cards), missing)
+    price_stats = None
+    if not args.no_prices and missing:
+        new, price_stats = _add_prices(new, args.refresh)
+        new = missing_note.sort_by_price(new)
+    new, total = missing_note.set_total(new)
+    _apply(path, original, text, new, args.dry_run)
+    print(
+        f"Set {set_code.lower()}: {stats.owned} von {stats.total} vorhanden, "
+        f"{stats.missing} fehlen (neu: {len(stats.added)}, entfernt: {len(stats.removed)})"
+    )
+    if price_stats:
+        _print_prices(price_stats)
+    if total:
+        print(total)
 
 
 def _arguments() -> argparse.ArgumentParser:
@@ -143,6 +222,36 @@ def _arguments() -> argparse.ArgumentParser:
         "--no-prices", action="store_true", help="Keine Preise eintragen"
     )
     wants.set_defaults(run=run_wants)
+
+    missing = commands.add_parser(
+        "missing",
+        parents=[common, price_data],
+        help="Fehlende Karten eines Sets aus der Sammlung (Moxfield-CSV) ermitteln",
+    )
+    missing.add_argument("note", type=Path, help="Pfad zur Markdown-Notiz")
+    missing.add_argument(
+        "--set", help=f"Set-Code, sonst aus dem Frontmatter '{missing_config.SET_PROPERTY}'"
+    )
+    missing.add_argument(
+        "--collection",
+        type=Path,
+        help="Moxfield-CSV, sonst Frontmatter "
+        f"'{missing_config.COLLECTION_PROPERTY}' oder die neueste CSV in data/",
+    )
+    missing.add_argument(
+        "--rarity",
+        default=",".join(missing_config.DEFAULT_RARITIES),
+        help="Seltenheiten, kommagetrennt (Standard: %(default)s)",
+    )
+    missing.add_argument(
+        "--no-prices", action="store_true", help="Keine Preise eintragen"
+    )
+    missing.add_argument(
+        "--export",
+        action="store_true",
+        help="Wants-Liste aus den markierten Zeilen schreiben, Notiz bleibt unverändert",
+    )
+    missing.set_defaults(run=run_missing)
     return parser
 
 

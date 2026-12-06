@@ -1,10 +1,8 @@
 """URLs, Spaltennamen, Typreihenfolge und Texte."""
 
 SCRYFALL_URL = "https://api.scryfall.com/cards/collection"
-USER_AGENT = "mtg-utils/0.2"
 BATCH_SIZE = 75
 DELAY_SECONDS = 0.5
-TIMEOUT_SECONDS = 30
 
 # Frontmatter-Eigenschaft der Notiz mit dem Pfad zur gespeicherten Wishlist-Seite
 PAGE_PROPERTY = "wants-page"

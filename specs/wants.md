@@ -135,8 +135,7 @@ Oben in der Notiz, unter der Stand-Zeile, steht `*Wishlist Trend-Summe: 12,34 ‚Ç
     mtg_utils/wants/
       config.py     URLs, Spaltennamen, Typreihenfolge, Texte
       parser.py     gespeicherte Seite -> Kartenliste
-      scryfall.py   Abfrage der Kartendaten
-      names.py      Kartennamen vergleichbar machen
+      cards.py      Abfrage der Kartendaten (nutzt `mtg_utils/scryfall.py`)
       models.py     Datenklassen
       note.py       Abschnitte lesen, zusammenf√ºhren, ausgeben
 

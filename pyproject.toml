@@ -14,7 +14,13 @@ dependencies = []
 dev = ["pytest>=8"]
 
 [tool.setuptools]
-packages = ["mtg_utils", "mtg_utils.prices", "mtg_utils.wants"]
+packages = [
+    "mtg_utils",
+    "mtg_utils.collection",
+    "mtg_utils.missing",
+    "mtg_utils.prices",
+    "mtg_utils.wants",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
