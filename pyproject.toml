@@ -25,7 +25,11 @@ packages = [
     "mtg_utils.prices",
     "mtg_utils.tags",
     "mtg_utils.wants",
+    "mtg_utils.web",
 ]
+
+[tool.setuptools.package-data]
+"mtg_utils.web" = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

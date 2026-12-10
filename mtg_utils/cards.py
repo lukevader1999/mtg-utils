@@ -18,6 +18,20 @@ class Card:
     oracle_id: str = ""
     color_identity: str = ""
     """Farbidentität als Buchstaben, z. B. `RG`; leer bei farblos."""
+    mana_cost: str = ""
+    cmc: float = 0.0
+    image_small: str = ""
+    image_normal: str = ""
+    image_back_small: str = ""
+    image_back_normal: str = ""
+    """Rückseite nur bei Karten, deren Seiten eigene Bilder haben (doppelseitig)."""
+
+
+def _images(uris: Any) -> tuple[str, str]:
+    """(klein, normal) aus `image_uris`; leer, wenn es keine Bilder gibt."""
+    if not isinstance(uris, dict):
+        return "", ""
+    return str(uris.get("small") or ""), str(uris.get("normal") or "")
 
 
 def _card(data: Any) -> Card:
@@ -26,12 +40,18 @@ def _card(data: Any) -> Card:
         faces = data.get("card_faces") or [{}]
         oracle_id = data.get("oracle_id") or faces[0].get("oracle_id") or ""
         identity = "".join(c for c in "WUBRG" if c in (data.get("color_identity") or []))
+        front = _images(data.get("image_uris") or faces[0].get("image_uris"))
+        back = _images(faces[1].get("image_uris")) if len(faces) > 1 else ("", "")
         return Card(
             data["name"],
             type_line,
             scryfall.clean_url(data["scryfall_uri"]),
             oracle_id,
             identity,
+            data.get("mana_cost") or faces[0].get("mana_cost") or "",
+            float(data.get("cmc") or 0),
+            *front,
+            *back,
         )
     except (KeyError, IndexError, TypeError, AttributeError):
         raise MtgUtilsError("Scryfall: unerwartete Antwort.") from None

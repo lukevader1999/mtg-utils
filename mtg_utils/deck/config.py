@@ -35,7 +35,8 @@ DEFAULT_BLACKLIST = (
 )
 
 # Filter auf die Farbidentität: `id<=rg` (farblos: `id<=c`)
-TAG_URL_TEMPLATE = "https://scryfall.com/search?q=otag%3A{slug}+id%3C%3D{colors}"
+# Sortiert nach EDHREC-Rang (beliebteste Karten zuerst)
+TAG_URL_TEMPLATE = "https://scryfall.com/search?order=edhrec&q=otag%3A{slug}+id%3C%3D{colors}"
 COLORLESS = "c"
 
 TAG_COLUMN = "Tag"

@@ -1,0 +1,149 @@
+# Spezifikation: `serve` – Web-Oberfläche für die Deck-Tag-Auswertung
+
+Stand: umgesetzt. Baut auf [deck.md](deck.md) und [tags.md](tags.md) auf.
+Gemeinsame Regeln stehen in [SPEC.md](../SPEC.md).
+
+## 1. Ziel
+Eine lokale Web-App, in der man ein Deck lädt und die Funktions-Tags interaktiv durchsucht:
+Tag anklicken, die Karten dieses Tags klappen mit Kartenbildern auf, nochmal klicken, sie
+klappen zu. Die Markdown-Ausgabe von `deck` bleibt unverändert bestehen.
+
+Die App soll lokal laufen, später auf dem Homelab und irgendwann öffentlich gehostet
+werden können. Das bestimmt die Regeln in Abschnitt 3.
+
+## 2. Aufruf
+    python -m mtg_utils serve [--host 127.0.0.1] [--port 8000] [--refresh]
+
+- Standard ist nur `localhost`. Fürs Homelab explizit `--host 0.0.0.0`.
+- `--refresh`: Tag-Daten beim Start neu laden (sonst Cache, 24 h).
+- Beim Start werden die Tag-Daten geladen, dann ist der Server bereit. Ausgabe: die URL.
+
+## 3. Regeln für den Betrieb
+- **Ein Nutzer, Speicher auf dem Server.** Decks und Blacklist liegen als JSON-Dateien im
+  Ordner `data/web/` (`--data-dir` ändert ihn; `data/` ist in `.gitignore`): `decks/<id>.json`
+  (Name, Text, deck-eigene Blacklist, Änderungszeit) und `blacklist.json` (Liste für alle
+  Decks; fehlt die Datei, gilt die Standardliste aus `deck/config.py`). Dadurch sind die Daten
+  in jedem Browser und auf jedem Gerät gleich, das auf den Server zugreift.
+- **Kein Konto, kein Mehrbenutzerbetrieb.** Wer den Server erreicht, sieht und ändert alles.
+  Für den öffentlichen Betrieb wäre getrennter Speicher je Nutzer nötig; das ist bewusst nicht
+  gebaut. Bis dahin läuft die App nur lokal oder im Homelab (nicht ins offene Netz stellen).
+- **Gespeichert wird nur der Decktext.** Die Auswertung wird bei jedem Öffnen neu berechnet
+  (Tag-Daten sind dann aktuell). Karten werden im Speicher zwischengespeichert, nach einem
+  Neustart fragt das erste Öffnen Scryfall erneut ab. Ein fehlerhaftes Deck wird nicht gespeichert;
+  schlägt nur die Auswertung eines gespeicherten Decks fehl (Scryfall nicht erreichbar), bleibt
+  der Text les- und bearbeitbar.
+- **Keine Pfade vom Client.** IDs sind 12 Hex-Zeichen und werden geprüft; der Server liest
+  und schreibt nur im Datenordner.
+- **Grenzen:** maximal 1 MB Anfrage, 500 Karten je Deck, Namen bis 100 Zeichen, bis 500
+  Blacklist-Einträge. Werte in `web/config.py`.
+- **Scryfall-Rücksicht.** Nur Kartennamen gehen raus, mit Zwischenspeicher und den
+  Abständen aus `scryfall.py`. Kartenbilder lädt der **Browser direkt** von Scryfall; der
+  Server lädt und speichert keine Bilder. Die Seite nennt Scryfall als Quelle.
+- **Transport austauschbar.** Routen und Logik stehen in `web/app.py` (ohne HTTP), die
+  HTTP-Schicht `web/server.py` ist dünn und kann durch FastAPI/Uvicorn ersetzt werden.
+- Für ein späteres Hosting im offenen Netz: Anmeldung/Speicher je Nutzer, Rate-Limit und
+  HTTPS (am besten im Reverse Proxy). Nicht im Umfang.
+
+## 4. Schnittstelle
+Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem Statuscode.
+
+| Route | Zweck |
+| --- | --- |
+| `GET /api/decks` | Liste `{decks: [{id, name, updated}]}`, neueste zuerst |
+| `POST /api/decks` | `{name?, text}` → speichert und wertet aus; Antwort `{id, name, updated, blacklist, text, data}` |
+| `GET /api/decks/<id>` | wie oben, `data` frisch berechnet; bei Auswertungsfehler `data: null` und `error` |
+| `PUT /api/decks/<id>` | beliebig `{name, text, blacklist}`; mit `text` wird neu ausgewertet (`data` in der Antwort) |
+| `DELETE /api/decks/<id>` | löscht |
+| `GET /api/blacklist` | `{patterns, default, customized}` |
+| `PUT /api/blacklist` | `{patterns: [...]}` setzt die Liste, `null` stellt den Standard wieder her |
+
+- Eingabe `text`: Moxfield-CSV (Kopfzeile `Count,Name`, Proxys zählen mit) oder Textliste
+  (`1 Sol Ring`, `2x Wrath (C21) 263`, `Plains`; `//` und `#` sind Kommentare).
+- Blacklist-Einträge sind Tag-Slugs oder Muster mit `*` und `?`; gespeichert wird getrimmt,
+  ohne Leerzeilen und Dubletten.
+- `data`, so gebaut, dass der Browser **ohne weitere Anfragen** filtern kann:
+
+      {
+        "total": 94, "tagged": 88, "colors": "RG",
+        "cards": [ { "id": 0, "name": "...", "copies": 1, "scryfall_uri": "...",
+                     "type_line": "...", "mana_cost": "...", "cmc": 3.0,
+                     "images": {"small": "...", "normal": "..."} | null,
+                     "images_back": {...} | null } ],
+        "tags": [ { "slug": "removal", "label": "Removal", "kind": "direct|inherited",
+                    "count": 12, "share": 0.13, "search_uri": "...",
+                    "cards": [ { "id": 4, "direct": true } ] } ],
+        "unknown": ["..."], "untagged": [0, 7]
+      }
+
+- Die Antwort enthält **alle** Tags, auch die der Blacklist. Ausblenden ist Sache des Browsers
+  (siehe 5). Zählregeln, Oberkategorien und Sortierung wie in [deck.md](deck.md) 4 (gleicher Code
+  aus `deck/count.py`).
+- Doppelseitige Karten: `images` = Vorderseite, `images_back` = Rückseite (sonst `null`).
+- `GET /` und `GET /static/...` liefern die Oberfläche aus `mtg_utils/web/static/`.
+
+## 5. Oberfläche
+Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
+
+- **Decks:** Auswahlliste im Kopf, „Neues Deck“, „Bearbeiten“ (Name und Text), „Löschen“.
+  Ohne Angabe in der URL öffnet sich das zuletzt geänderte Deck. Neues Deck: Name, Textfeld,
+  Datei-Auswahl (`.csv`, `.txt`) oder Drag-and-drop.
+- **Blacklist, zwei Ebenen:** Ein Tag ist ausgeblendet, wenn er in der Liste **für alle Decks**
+  oder in der Liste **dieses Decks** steht. Beim Überfahren einer Tag-Zeile erscheinen „⊘ Deck“
+  und „⊘ immer“; ausgeblendete Tags (nur über die Suche sichtbar, mit Vermerk der Ebene) haben
+  „＋ einblenden“. Wird ein Tag durch ein Muster ausgeblendet, öffnet sich stattdessen der
+  Bearbeitungsdialog („Blacklist“-Knopf) mit beiden Listen als Text und „Standard“-Knopf für
+  die Liste aller Decks.
+- **Tag-Liste (links):** Umschalter „Direkt / Oberkategorien“, Suchfeld, je Zeile Name,
+  Anzahl und Anteil als Balken. Sortierung wie in der Notiz.
+- **Karten (rechts):** Klick auf einen Tag öffnet seine Karten **in der Liste darunter**
+  (Akkordeon), erneuter Klick schließt. Mehrere Tags können gleichzeitig offen sein. Beim
+  Aufklappen gibt es kein Neuladen.
+- **Kartenansicht:** Umschalter „Bilder / Namen“. Bilder als Raster mit `loading="lazy"`,
+  Anzahl der Kopien als Marke, Hover oder Klick zeigt die große Karte. Ein Klick auf den
+  Namen führt zu Scryfall. Bei Tags: Markierung „direkt“ vs. „über Kind-Tag“.
+- **Filter über Tags hinweg:** Mehrere geöffnete Tags können als Schnitt (UND) oder
+  Vereinigung (ODER) angezeigt werden. Das ist die Antwort auf Fragen wie „Karten, die
+  Removal **und** Ramp sind“.
+- **Karte → Tags:** Klick auf eine Karte zeigt ihre Tags; Klick auf einen davon öffnet ihn.
+- Link je Tag auf die Scryfall-Suche (`search_uri`, farbbegrenzt wie in `deck`).
+- Zustand der geöffneten Tags und der Ansicht steht in der URL (`#removal,ramp&view=names`),
+  damit man einen Stand weitergeben kann.
+- Tastaturbedienbar, Texte deutsch (wie die übrige App), Layout nutzbar auf dem Handy.
+
+## 6. Module
+    mtg_utils/web/
+      config.py   Grenzen, Standard-Host und -Port, Datenordner
+      api.py      Deck-Auswertung zu JSON (ohne HTTP, ohne Netzwerk)
+      store.py    Speicher: Decks und Blacklist als JSON-Dateien
+      app.py      Routen: (Methode, Pfad, Inhalt) -> (Status, JSON), ohne HTTP
+      server.py   HTTP-Schicht (`http.server`), Größenlimit, statische Dateien
+      static/     index.html, app.js, style.css
+- `api.py` ruft `deck/count.py`, `tags` und `cards` auf und ändert diese nicht, außer dass
+  `cards.py` zusätzlich Bild-URIs, Kartentyp, Manakosten und Mana-Wert liefert
+  (Rückseite über `card_faces`). Bestehende Aufrufer und Tests bleiben unverändert.
+- `cli.py` bekommt nur den Unterbefehl `serve`.
+- `pyproject.toml`: `mtg_utils.web` in `packages`, `static/*` als Paketdaten.
+
+## 7. Tests
+`tests/test_web.py`, offline mit den vorhandenen Fixtures und einem gefälschten
+Karten-Abfrager:
+- `store.py`: Anlegen, Ändern, Löschen, Neustart, ungültige IDs (Pfade), Blacklist.
+- `app.py`: Deck-Lebenszyklus, fehlerhaftes Deck wird nicht gespeichert, Auswertungsfehler
+  beim Öffnen, Blacklist-Grenzen, Routen und Methoden.
+- `api.py`: Antwortform, Zählung gleich wie `deck`, Textliste und CSV, Farbüberschreibung,
+  doppelseitige Karten, Karten ohne Bild, unbekannte und untaggte Karten, Grenzen.
+- `server.py`: echter Server auf freiem Port im Test: Deck-Roundtrip, Fehlerfälle (kaputtes
+  JSON, zu groß, unbekannte Route `404`, falsche Methode `405`).
+- Statische Dateien werden ausgeliefert, Pfade mit `..` werden abgelehnt.
+Die Oberfläche selbst wird manuell abgenommen (Windows und macOS, Chrome und Firefox).
+
+## 8. Nicht im Umfang
+Konten und Mehrbenutzerbetrieb, Teilen per Kurzlink, Lesen der Web-Blacklist durch den Befehl `deck`, Bild-Proxy oder -Cache,
+Ersatz der Markdown-Ausgabe, Deck-Bearbeitung (Karten hinzufügen/entfernen), eigene
+Kategorien, Rollen/Whitelist, Rate-Limit und HTTPS im Programm selbst.
+
+## 9. Offene Punkte
+- Transportschicht: `http.server` genügt lokal. Fürs Homelab prüfen, ob es reicht; sonst
+  FastAPI + Uvicorn als Extra `web`.
+- Reicht eine Seite mit Akkordeon, oder soll es später zusätzlich eine Kurvenansicht
+  (Manakurve, Typen) geben?

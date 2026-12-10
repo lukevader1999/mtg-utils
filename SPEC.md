@@ -12,6 +12,7 @@ Utilities gilt. Die fachlichen Regeln stehen je Utility in einer eigenen Datei.
 | `wants`  | Cardmarket-Wishlist in eine Notiz übernehmen | [specs/wants.md](specs/wants.md)   | umgesetzt |
 | `missing` | Fehlende Rares/Mythics eines Sets aus der Moxfield-Sammlung | [specs/missing.md](specs/missing.md) | umgesetzt |
 | `deck` | Häufigste Funktions-Tags eines Decks (Moxfield-CSV) | [specs/deck.md](specs/deck.md) | umgesetzt |
+| `serve` | Web-Oberfläche für die Deck-Tag-Auswertung (Kartenbilder, aufklappbare Tags) | [specs/web.md](specs/web.md) | umgesetzt |
 
 ## 2. Aufruf
     python -m mtg_utils <unterbefehl> <argumente> [optionen]
@@ -83,6 +84,7 @@ Anforderungen:
       prices/         Preise, mit eigener config.py
       tags/           Funktions-Tags: Bulk-Datei, Index oracle_id -> Tags (specs/tags.md)
       wants/          Wishlist-Import, mit eigener config.py
+      web/            Web-Oberfläche (`serve`): api, app (Routen), store (Speicher), server, static/ (specs/web.md)
     specs/            eine Spec je Utility
     tests/
     pyproject.toml    Paketdefinition, Extra `dev` mit pytest

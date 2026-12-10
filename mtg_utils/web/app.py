@@ -1,0 +1,118 @@
+"""Routen der Web-App als reine Funktion: (Methode, Pfad, Inhalt) -> (Status, JSON)."""
+
+from collections.abc import Iterable
+from typing import Any
+
+from ..deck import config as deck_config
+from ..errors import MtgUtilsError
+from ..tags.index import TagIndex
+from . import api, config
+from .api import Fetch
+from .store import Store
+
+
+class HttpError(Exception):
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def _text(body: Any, key: str, required: bool = False) -> str | None:
+    if not isinstance(body, dict) or key not in body:
+        if required:
+            raise HttpError(400, f'Feld "{key}" fehlt.')
+        return None
+    if not isinstance(body[key], str):
+        raise HttpError(400, f'Feld "{key}" muss Text sein.')
+    return body[key]
+
+
+def _patterns(value: Any) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(p, str) for p in value):
+        raise HttpError(400, "Erwartet wird eine Liste von Texten.")
+    cleaned = list(dict.fromkeys(p.strip() for p in value if p.strip()))
+    if len(cleaned) > config.MAX_PATTERNS or any(len(p) > config.MAX_PATTERN_LENGTH for p in cleaned):
+        raise HttpError(400, "Blacklist zu lang.")
+    return cleaned
+
+
+def _name(value: str | None) -> str:
+    return (value or "").strip()[: config.MAX_NAME_LENGTH] or config.DEFAULT_DECK_NAME
+
+
+class App:
+    def __init__(self, index: TagIndex, lookup: Fetch, store: Store) -> None:
+        self.index, self.lookup, self.store = index, lookup, store
+
+    def _build(self, text: str) -> dict[str, Any]:
+        return api.build(text, self.index, self.lookup)
+
+    @staticmethod
+    def _meta(deck: dict[str, Any]) -> dict[str, Any]:
+        return {k: deck[k] for k in ("id", "name", "updated", "blacklist")}
+
+    def handle(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
+        parts = [p for p in path.split("/") if p]
+        try:
+            return self._route(method, parts[1:], body)
+        except MtgUtilsError as error:
+            return 400, {"error": str(error)}
+        except HttpError as error:
+            return error.status, {"error": str(error)}
+
+    def _route(self, method: str, parts: list[str], body: Any) -> tuple[int, Any]:
+        match parts:
+            case ["decks"]:
+                if method == "GET":
+                    return 200, {"decks": self.store.list_decks()}
+                if method == "POST":
+                    text = _text(body, "text", required=True) or ""
+                    data = self._build(text)  # fehlerhafte Decks werden nicht gespeichert
+                    deck = self.store.create_deck(_name(_text(body, "name")), text)
+                    return 200, {**self._meta(deck), "text": text, "data": data}
+            case ["decks", deck_id]:
+                deck = self.store.get_deck(deck_id)
+                if deck is None:
+                    raise HttpError(404, "Deck nicht gefunden.")
+                if method == "GET":
+                    result = {**self._meta(deck), "text": deck["text"]}
+                    try:
+                        result["data"] = self._build(deck["text"])
+                    except MtgUtilsError as error:  # Text bleibt bearbeitbar
+                        result.update(data=None, error=str(error))
+                    return 200, result
+                if method == "PUT":
+                    fields: dict[str, Any] = {}
+                    text = _text(body, "text")
+                    name = _text(body, "name")
+                    data = None
+                    if text is not None:
+                        data = self._build(text)
+                        fields["text"] = text
+                    if name is not None:
+                        fields["name"] = _name(name)
+                    if isinstance(body, dict) and "blacklist" in body:
+                        fields["blacklist"] = _patterns(body["blacklist"])
+                    deck = self.store.update_deck(deck_id, **fields) or deck
+                    result = self._meta(deck)
+                    if data is not None:
+                        result.update(text=text, data=data)
+                    return 200, result
+                if method == "DELETE":
+                    self.store.delete_deck(deck_id)
+                    return 200, {}
+            case ["blacklist"]:
+                if method == "GET":
+                    custom = self.store.blacklist()
+                    return 200, {
+                        "patterns": list(deck_config.DEFAULT_BLACKLIST) if custom is None else custom,
+                        "default": list(deck_config.DEFAULT_BLACKLIST),
+                        "customized": custom is not None,
+                    }
+                if method == "PUT":
+                    value = body.get("patterns") if isinstance(body, dict) else None
+                    self.store.set_blacklist(None if value is None else _patterns(value))
+                    return self._route("GET", parts, None)
+            case _:
+                raise HttpError(404, "Nicht gefunden.")
+        raise HttpError(405, "Methode nicht erlaubt.")

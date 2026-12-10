@@ -6,6 +6,8 @@ Werkzeuge rund um Magic: The Gathering für Markdown-Notizen:
 - `links` verlinkt Kartennamen einer Notiz mit Scryfall.
 - `wants` übernimmt eine Cardmarket-Wishlist als Tabellen in eine Notiz.
 - `missing` zeigt, welche Rares/Mythics eines Sets in der Moxfield-Sammlung fehlen.
+- `deck` schreibt die häufigsten Funktions-Tags eines Decks in eine Notiz.
+- `serve` startet eine Web-Oberfläche, in der man die Tags eines Decks mit Kartenbildern durchklickt.
 
 Die Details stehen in [SPEC.md](SPEC.md).
 
@@ -45,6 +47,8 @@ Windows (unter macOS `.venv/bin/python`):
     .venv\Scripts\python -m mtg_utils missing <notiz.md> [--set <code>] [--collection <csv>] [--rarity rare,mythic] [--no-prices] [--export] [--refresh] [--dry-run]
     .venv\Scripts\python -m mtg_utils deck <notiz.md> [--deck <csv>] [--top 25] [--tag <tags>] [--colors <wubrg>] [--exclude <tags>] [--no-blacklist] [--refresh] [--dry-run]
 
+    .venv\Scripts\python -m mtg_utils serve [--host 127.0.0.1] [--port 8000] [--data-dir <ordner>] [--refresh]
+
 - `--dry-run` zeigt die Änderungen als Diff und schreibt nichts.
 - `--refresh` lädt die Preis- bzw. Tag-Daten neu, sonst gilt der Cache in `.cache/` 24 Stunden.
 
@@ -60,6 +64,28 @@ Windows (unter macOS `.venv/bin/python`):
    Um die Karten eines Tags zu sehen, in der Tabelle in der Spalte `Anzeigen` ein `x` setzen
    und `deck` erneut ausführen (auch `--tag removal,ramp` geht). Die Markierung bleibt erhalten.
    An Scryfall gehen nur Kartennamen. Die Tag-Daten stehen 24 Stunden im Cache.
+
+## Web-Oberfläche (`serve`)
+
+    .venv\Scripts\python -m mtg_utils serve
+
+Dann `http://127.0.0.1:8000/` im Browser öffnen. Der Start dauert beim ersten Mal einen
+Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0.0.0`.
+
+1. „Neues Deck“: Moxfield-CSV oder Textliste (`1 Sol Ring`) einfügen, eine Datei wählen oder
+   auf die Seite ziehen, einen Namen vergeben.
+2. Links einen Tag anklicken: rechts klappen seine Karten mit Bildern auf, nochmal klicken
+   schließt ihn. Mehrere Tags können offen sein, optional als Schnitt (UND) oder Vereinigung
+   (ODER). „Bilder/Namen“ und der Regler „Größe“ steuern die Ansicht, ein Klick auf eine Karte
+   zeigt Details und ihre Tags. Der Link am Tag öffnet die Scryfall-Suche (nach EDHREC-Rang).
+3. Die Blacklist blendet unbrauchbare Tags aus: „⊘ Deck“ nur für das aktuelle Deck, „⊘ immer“
+   für alle Decks. Der Knopf „Blacklist“ bearbeitet beide Listen als Text (`*` als Muster).
+4. Decks und Blacklist liegen im Ordner `data/web/` (in `.gitignore`) und sind damit in jedem
+   Browser gleich. Es gibt keine Anmeldung: nur lokal oder im Homelab betreiben, nicht ins
+   offene Netz stellen. Die Markdown-Ausgabe von `deck` nutzt die Web-Blacklist nicht.
+5. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen.
+
+Details: [specs/web.md](specs/web.md).
 
 ## Fehlende Karten eines Sets (`missing`)
 

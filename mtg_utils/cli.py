@@ -26,6 +26,11 @@ from .prices.catalog import Catalog, parse_catalog, parse_price_guide
 from .prices.models import PriceGuide
 from .prices.models import Stats as PriceStats
 from .tags import bulk as tags_bulk
+from .web import api as web_api
+from .web.app import App as WebApp
+from .web.store import Store
+from .web import config as web_config
+from .web.server import WebServer
 from .wants import config as wants_config
 from .wants import note as wants_note
 from .wants import parser as wants_parser
@@ -294,6 +299,23 @@ def run_deck(args: argparse.Namespace) -> None:
         print(f"Ohne Tags: {', '.join(stats.untagged)}")
 
 
+def run_serve(args: argparse.Namespace) -> None:
+    index = tags_bulk.load_index(args.refresh)
+    lookup = web_api.CardLookup()
+    try:
+        app = WebApp(index, lookup, Store(args.data_dir))
+        server = WebServer((args.host, args.port), app)
+    except OSError as error:
+        raise MtgUtilsError(f"Server nicht startbar ({error}).") from None
+    print(f"Läuft auf http://{args.host}:{server.server_port}/ (Beenden mit Strg+C)", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
 def _arguments() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument(
@@ -415,6 +437,18 @@ def _arguments() -> argparse.ArgumentParser:
         "Standard: Vereinigung der Farbidentitäten aller Deckkarten",
     )
     deck.set_defaults(run=run_deck)
+
+    serve = commands.add_parser(
+        "serve", help="Web-Oberfläche für die Deck-Tag-Auswertung starten"
+    )
+    serve.add_argument("--host", default=web_config.DEFAULT_HOST, help="Adresse (Standard: %(default)s)")
+    serve.add_argument("--port", type=int, default=web_config.DEFAULT_PORT, help="Port (Standard: %(default)s)")
+    serve.add_argument(
+        "--data-dir", type=Path, default=web_config.DATA_DIR,
+        help="Ordner für gespeicherte Decks und Blacklist (Standard: %(default)s)",
+    )
+    serve.add_argument("--refresh", action="store_true", help="Tag-Daten neu laden")
+    serve.set_defaults(run=run_serve)
     return parser
 
 

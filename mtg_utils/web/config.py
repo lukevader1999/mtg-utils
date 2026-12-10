@@ -1,0 +1,19 @@
+"""Grenzen, Standardwerte und Texte der Web-Oberfläche."""
+
+from pathlib import Path
+
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 8000
+
+MAX_BODY_BYTES = 1_000_000
+MAX_CARDS = 500
+
+# Textliste: `2 Sol Ring`, `2x Sol Ring`, `Sol Ring`; Zusätze wie `(C21) 263` entfallen
+LIST_IGNORED_PREFIXES = ("//", "#")
+
+# Ablage der gespeicherten Decks und der Blacklist (Ordner `data/` ist in .gitignore)
+DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "web"
+MAX_NAME_LENGTH = 100
+MAX_PATTERNS = 500
+MAX_PATTERN_LENGTH = 100
+DEFAULT_DECK_NAME = "Unbenannt"

@@ -37,7 +37,7 @@ der Sammlung zählen Proxys mit. Die Karten werden bei Scryfall nach Namen abgef
   Gesucht wird nach Slug oder Alias, auch Oberkategorien gehen; die Blacklist gilt hier nicht.
   Unbekannter Tag in `--tag`: Fehler. Die Abschnitte werden bei jedem Lauf neu erzeugt.
 - Sortierung: Anzahl absteigend, dann Name.
-- Links: Der Tag ist ein Link auf die Scryfall-Suche `otag:<slug> id<=<farben>`. Die Farben
+- Links: Der Tag ist ein Link auf die Scryfall-Suche `otag:<slug> id<=<farben>`, sortiert nach EDHREC-Rang (`order=edhrec`, beliebteste zuerst). Die Farben
   sind die Vereinigung der Farbidentitäten aller Deckkarten (= Commander-Farben bei einem
   Commander-Deck), farblos ergibt `id<=c`. `--colors rg` überschreibt das.
 

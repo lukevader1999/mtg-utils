@@ -1,0 +1,258 @@
+import json
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from mtg_utils.cards import Card, _card
+from mtg_utils.errors import MtgUtilsError
+from mtg_utils.names import match_key
+from mtg_utils.tags.index import TagIndex
+from mtg_utils.web import api, config
+from mtg_utils.web.app import App
+from mtg_utils.web.server import WebServer
+from mtg_utils.web.store import Store
+
+SAMPLE = Path(__file__).parent / "fixtures" / "oracle_tags_sample.jsonl"
+A = "aaaaaaaa-0000-0000-0000-000000000001"
+B = "bbbbbbbb-0000-0000-0000-000000000002"
+CSV = (
+    '"Count","Name","Proxy"\n"2","Wrath","False"\n"1","Pyroclasm","True"\n'
+    '"1","Plains","False"\n"1","Nonexistent","False"\n'
+)
+OIDS = {"Wrath": A, "Pyroclasm": B, "Plains": "ffffffff-0000-0000-0000-00000000000f"}
+
+
+@pytest.fixture
+def index():
+    rows = [json.loads(l) for l in SAMPLE.read_text(encoding="utf-8").splitlines() if l.strip()]
+    return TagIndex.build(rows)
+
+
+def fake_fetch(names):
+    out = {}
+    for n in names:
+        if n in OIDS:
+            out[match_key(n)] = Card(
+                n, "Sorcery", f"https://s.test/{n}", OIDS[n],
+                image_small="s.png", image_normal="n.png",
+            )
+    return out
+
+
+def test_parse_text_list():
+    deck = api.parse_deck("// Kommentar\n2 Sol Ring\n3x Wrath (C21) 263\nPlains\n\n")
+    assert deck.amount("Sol Ring") == 2
+    assert deck.amount("Wrath") == 3
+    assert deck.amount("Plains") == 1
+
+
+def test_parse_csv():
+    assert api.parse_deck(CSV).amount("Pyroclasm") == 1  # Proxys zählen mit
+
+
+def test_build_shape(index):
+    data = api.build(CSV, index, fake_fetch)
+    assert data["total"] == 4 and data["unknown"] == ["Nonexistent"]
+    names = [c["name"] for c in data["cards"]]
+    assert names == ["Wrath", "Pyroclasm", "Plains"]
+    assert data["cards"][0]["images"] == {"small": "s.png", "normal": "n.png"}
+    assert data["cards"][0]["images_back"] is None
+    assert data["untagged"] == [2]
+    sweeper = next(t for t in data["tags"] if t["slug"] == "sweeper" and t["kind"] == "direct")
+    assert sweeper["count"] == 3
+    assert {c["id"] for c in sweeper["cards"]} == {0, 1}
+    assert all(c["direct"] for c in sweeper["cards"])
+    assert "id%3C%3D" in sweeper["search_uri"] and "order=edhrec" in sweeper["search_uri"]
+
+
+def test_build_colors_override(index):
+    data = api.build(CSV, index, fake_fetch, colors="rg")
+    assert data["colors"] == "RG"
+
+
+def test_build_errors(index):
+    with pytest.raises(MtgUtilsError):
+        api.build("", index, fake_fetch)
+    big = "\n".join(f"Card {i}" for i in range(config.MAX_CARDS + 1))
+    with pytest.raises(MtgUtilsError, match="Zu viele"):
+        api.build(big, index, fake_fetch)
+    with pytest.raises(MtgUtilsError):
+        api.build("Nothing", index, fake_fetch)
+
+
+def test_card_lookup_caches():
+    calls = []
+
+    def fetch(names):
+        calls.append(list(names))
+        return fake_fetch(names)
+
+    lookup = api.CardLookup(fetch)
+    assert set(lookup(["Wrath", "Plains"])) == {"wrath", "plains"}
+    lookup(["Wrath", "Pyroclasm"])
+    assert calls == [["Wrath", "Plains"], ["Pyroclasm"]]
+
+
+def test_card_images():
+    single = _card({"name": "A", "type_line": "T", "scryfall_uri": "https://x/y", "oracle_id": "o",
+                    "image_uris": {"small": "s", "normal": "n"}, "mana_cost": "{1}", "cmc": 1})
+    assert (single.image_normal, single.image_back_normal, single.cmc) == ("n", "", 1.0)
+    double = _card({"name": "A // B", "scryfall_uri": "https://x/y", "card_faces": [
+        {"type_line": "T", "oracle_id": "o", "mana_cost": "{2}", "image_uris": {"small": "s1", "normal": "n1"}},
+        {"type_line": "U", "image_uris": {"small": "s2", "normal": "n2"}}]})
+    assert (double.image_normal, double.image_back_normal, double.mana_cost) == ("n1", "n2", "{2}")
+    assert _card({"name": "A", "type_line": "T", "scryfall_uri": "https://x/y"}).image_normal == ""
+
+
+@pytest.fixture
+def store(tmp_path):
+    return Store(tmp_path / "web")
+
+
+def test_store_decks(store):
+    assert store.list_decks() == []
+    deck = store.create_deck("Mein Deck", "1 Sol Ring")
+    assert store.get_deck(deck["id"])["text"] == "1 Sol Ring"
+    updated = store.update_deck(deck["id"], blacklist=["x"])
+    assert updated["blacklist"] == ["x"] and store.get_deck(deck["id"])["blacklist"] == ["x"]
+    assert [d["name"] for d in store.list_decks()] == ["Mein Deck"]
+    assert store.delete_deck(deck["id"]) and not store.delete_deck(deck["id"])
+    assert store.get_deck(deck["id"]) is None
+
+
+def test_store_rejects_bad_ids(store, tmp_path):
+    (tmp_path / "secret.json").write_text("{}", encoding="utf-8")
+    assert store.get_deck("../secret") is None
+    assert store.update_deck("../secret", name="x") is None
+    assert not store.delete_deck("../secret")
+    assert (tmp_path / "secret.json").exists()
+
+
+def test_store_blacklist(store):
+    assert store.blacklist() is None
+    store.set_blacklist(["a", "b-*"])
+    assert store.blacklist() == ["a", "b-*"]
+    store.set_blacklist(None)
+    assert store.blacklist() is None
+
+
+def test_store_survives_restart(tmp_path):
+    first = Store(tmp_path)
+    deck = first.create_deck("D", "1 Sol Ring")
+    first.set_blacklist(["x"])
+    again = Store(tmp_path)
+    assert again.get_deck(deck["id"])["name"] == "D" and again.blacklist() == ["x"]
+
+
+@pytest.fixture
+def app(index, store):
+    return App(index, fake_fetch, store)
+
+
+def test_app_deck_lifecycle(app):
+    status, created = app.handle("POST", "/api/decks", {"name": " Test ", "text": CSV})
+    assert status == 200 and created["name"] == "Test" and created["data"]["total"] == 4
+    deck_id = created["id"]
+    assert app.handle("GET", "/api/decks")[1]["decks"][0]["id"] == deck_id
+    status, loaded = app.handle("GET", f"/api/decks/{deck_id}")
+    assert loaded["text"] == CSV and loaded["data"]["total"] == 4 and loaded["blacklist"] == []
+
+    status, changed = app.handle("PUT", f"/api/decks/{deck_id}", {"blacklist": [" sweeper ", "", "sweeper", "a-*"]})
+    assert changed["blacklist"] == ["sweeper", "a-*"] and "data" not in changed
+    status, renamed = app.handle("PUT", f"/api/decks/{deck_id}", {"name": "Neu", "text": "1 Plains"})
+    assert renamed["name"] == "Neu" and renamed["data"]["total"] == 1
+    assert app.handle("GET", f"/api/decks/{deck_id}")[1]["text"] == "1 Plains"
+
+    assert app.handle("DELETE", f"/api/decks/{deck_id}")[0] == 200
+    assert app.handle("GET", f"/api/decks/{deck_id}")[0] == 404
+
+
+def test_app_invalid_deck_is_not_saved(app):
+    status, body = app.handle("POST", "/api/decks", {"text": "Nothing"})
+    assert status == 400 and "error" in body
+    assert app.handle("GET", "/api/decks")[1]["decks"] == []
+    assert app.handle("POST", "/api/decks", {"nope": 1})[0] == 400
+    assert app.handle("POST", "/api/decks", {"text": 5})[0] == 400
+
+
+def test_app_unavailable_scryfall_keeps_text(index, store):
+    broken = {"fail": False}
+
+    def fetch(names):
+        if broken["fail"]:
+            raise MtgUtilsError("Scryfall nicht erreichbar.")
+        return fake_fetch(names)
+
+    app = App(index, fetch, store)
+    deck_id = app.handle("POST", "/api/decks", {"text": CSV})[1]["id"]
+    broken["fail"] = True
+    status, body = app.handle("GET", f"/api/decks/{deck_id}")
+    assert status == 200 and body["data"] is None and "Scryfall" in body["error"] and body["text"] == CSV
+
+
+def test_app_blacklist(app):
+    _, body = app.handle("GET", "/api/blacklist")
+    assert not body["customized"] and body["patterns"] == body["default"] and "cycle-*" in body["patterns"]
+    _, body = app.handle("PUT", "/api/blacklist", {"patterns": ["foo", "bar-*"]})
+    assert body["patterns"] == ["foo", "bar-*"] and body["customized"]
+    _, body = app.handle("PUT", "/api/blacklist", {"patterns": None})
+    assert not body["customized"] and body["patterns"] == body["default"]
+    assert app.handle("PUT", "/api/blacklist", {"patterns": "x"})[0] == 400
+    assert app.handle("PUT", "/api/blacklist", {"patterns": ["x" * 500]})[0] == 400
+
+
+def test_app_routes(app):
+    assert app.handle("GET", "/api/nope")[0] == 404
+    assert app.handle("DELETE", "/api/blacklist")[0] == 405
+    assert app.handle("PATCH", "/api/decks")[0] == 405
+
+
+@pytest.fixture
+def server(app):
+    srv = WebServer(("127.0.0.1", 0), app)
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{srv.server_port}"
+    srv.shutdown()
+    srv.server_close()
+
+
+def call(url, method="GET", body=None, headers=None):
+    data = body if isinstance(body, bytes) else (json.dumps(body).encode() if body is not None else None)
+    request = urllib.request.Request(url, data=data, method=method, headers=headers or {})
+    try:
+        with urllib.request.urlopen(request) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+
+
+def test_server_deck_roundtrip(server):
+    status, body = call(server + "/api/decks", "POST", {"name": "A", "text": CSV})
+    assert status == 200
+    deck_id = json.loads(body)["id"]
+    status, body = call(f"{server}/api/decks/{deck_id}")
+    assert status == 200 and json.loads(body)["data"]["total"] == 4
+    assert call(f"{server}/api/decks/{deck_id}", "DELETE")[0] == 200
+
+
+def test_server_errors(server):
+    assert call(server + "/api/decks", "POST", b"kaputt")[0] == 400
+    big = json.dumps({"text": "x" * (config.MAX_BODY_BYTES + 1)}).encode()
+    assert call(server + "/api/decks", "POST", big)[0] == 413
+    assert call(server + "/nope")[0] == 404
+    assert call(server + "/api/nope")[0] == 404
+    assert call(server + "/", "POST", {})[0] == 405
+    assert call(server + "/static/app.js", "DELETE")[0] == 405
+
+
+def test_server_static(server):
+    status, body = call(server + "/")
+    assert status == 200 and b"Deck-Tags" in body
+    assert call(server + "/static/app.js")[0] == 200
+    assert call(server + "/static/nope.js")[0] == 404
+    assert call(server + "/static/%2e%2e/server.py")[0] == 404
+    assert call(server + "/static/..%5Cserver.py")[0] == 404

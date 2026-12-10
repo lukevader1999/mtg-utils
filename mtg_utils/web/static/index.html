@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deck-Tags</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Deck-Tags</h1>
+  <select id="deck-select" aria-label="Deck"></select>
+  <button id="edit-deck" type="button" hidden>Bearbeiten</button>
+  <button id="new-deck" type="button">Neues Deck</button>
+  <button id="delete-deck" type="button" hidden>Löschen</button>
+  <span id="status" class="muted"></span>
+</header>
+
+<section id="load" hidden>
+  <input id="deck-name" type="text" maxlength="100" placeholder="Name des Decks" aria-label="Name">
+  <textarea id="deck-text" rows="8" spellcheck="false"
+    placeholder="Moxfield-CSV (Count, Name, …) oder Textliste: 1 Sol Ring"></textarea>
+  <div class="row">
+    <label class="button">Datei wählen<input id="deck-file" type="file" accept=".csv,.txt" hidden></label>
+    <button id="analyze" type="button" class="primary">Speichern und auswerten</button>
+    <span id="error" role="alert"></span>
+  </div>
+  <p class="muted">Es werden nur Kartennamen an Scryfall gesendet. Das Deck wird auf dem Server gespeichert, den du gestartet hast (Ordner <code>data/web</code>).</p>
+</section>
+
+<main id="app" hidden>
+  <aside>
+    <div class="tabs" role="tablist">
+      <button type="button" data-kind="direct" role="tab">Direkt</button>
+      <button type="button" data-kind="inherited" role="tab">Oberkategorien</button>
+    </div>
+    <div class="row tight"><input id="tag-search" type="search" placeholder="Tag suchen (auch ausgeblendete)" autocomplete="off"><button id="edit-blacklist" type="button" title="Ausgeblendete Tags bearbeiten">Blacklist</button></div>
+    <ul id="tag-list"></ul>
+  </aside>
+  <section id="cards">
+    <div class="toolbar">
+      <div class="seg" id="view-seg"><button type="button" data-view="images">Bilder</button><button type="button" data-view="names">Namen</button></div>
+      <div class="seg" id="mode-seg" title="Wie mehrere geöffnete Tags dargestellt werden">
+        <button type="button" data-mode="separate">Einzeln</button><button type="button" data-mode="and">Schnitt (UND)</button><button type="button" data-mode="or">Vereinigung (ODER)</button>
+      </div>
+      <label class="muted" id="size-label">Größe <input id="size" type="range" min="120" max="400" step="10" value="240"></label>
+      <select id="sort" aria-label="Sortierung"><option value="name">Name</option><option value="cmc">Manawert</option></select>
+      <button id="close-all" type="button">Alle schließen</button>
+    </div>
+    <div id="panels"></div>
+    <p id="empty" class="muted">Tag links anklicken, um seine Karten zu sehen.</p>
+  </section>
+</main>
+
+<footer class="muted">Kartendaten und Bilder: <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a></footer>
+
+<dialog id="blacklist">
+  <button type="button" class="close" id="blacklist-close" aria-label="Schließen">×</button>
+  <h2>Blacklist</h2>
+  <p class="muted">Diese Tags werden in der Liste ausgeblendet (in der Suche bleiben sie auffindbar). Ein Eintrag pro Zeile, <code>*</code> steht für beliebigen Text, z. B. <code>cycle-*</code>.</p>
+  <div class="two">
+    <label>Für alle Decks<textarea id="blacklist-text" rows="14" spellcheck="false"></textarea></label>
+    <label>Nur für dieses Deck<textarea id="blacklist-deck-text" rows="14" spellcheck="false"></textarea></label>
+  </div>
+  <div class="row"><button id="blacklist-save" type="button" class="primary">Speichern</button><button id="blacklist-reset" type="button">Liste für alle Decks auf Standard</button><span id="blacklist-info" class="muted"></span></div>
+</dialog>
+<div id="preview" hidden><img alt=""></div>
+<dialog id="detail">
+  <button type="button" class="close" id="detail-close" aria-label="Schließen">×</button>
+  <div class="detail-body">
+    <div class="detail-image"><img alt=""><button type="button" id="flip" hidden>Rückseite</button></div>
+    <div class="detail-info"><h2></h2><p class="muted type"></p><p><a target="_blank" rel="noopener">Bei Scryfall</a></p><div class="chips"></div></div>
+  </div>
+</dialog>
+<script src="/static/app.js"></script>
+</body>
+</html>
