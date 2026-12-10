@@ -14,6 +14,7 @@ from .collection.models import Collection
 from .deck import config as deck_config
 from .deck import count as deck_count
 from .deck import note as deck_note
+from .edhrec import EdhrecStore
 from .errors import MtgUtilsError
 from .markdown import frontmatter_value
 from .names import match_key
@@ -324,7 +325,10 @@ def run_serve(args: argparse.Namespace) -> None:
     index = tags_bulk.load_index(args.refresh)
     lookup = CardLookup(cache_path=cache.CACHE_DIR / web_config.CARD_CACHE_FILE, refresh=args.refresh)
     try:
-        app = WebApp(index, lookup, Store(args.data_dir), CollectionSource(args.collection))
+        app = WebApp(
+            index, lookup, Store(args.data_dir), CollectionSource(args.collection),
+            edhrec=EdhrecStore(args.data_dir / web_config.EDHREC_DIR),
+        )
         server = WebServer((args.host, args.port), app)
     except OSError as error:
         raise MtgUtilsError(f"Server nicht startbar ({error}).") from None

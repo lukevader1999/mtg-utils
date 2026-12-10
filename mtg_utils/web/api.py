@@ -4,6 +4,7 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
+from .. import edhrec
 from ..cards import Card
 from ..collection import config as collection_config
 from ..collection import moxfield
@@ -155,3 +156,35 @@ def build_candidates(
     if not any(k in found for k in keep.counts):
         return _empty(deck_colors, unknown)
     return assemble(keep, found, index, deck_colors)
+
+
+_TYPE_ORDER = ("land", "creature", "planeswalker", "battle", "instant", "sorcery", "artifact", "enchantment")
+
+
+def type_group(type_line: str) -> str:
+    """Hauptart einer Karte (Vorderseite) als EDHREC-Gruppe, `other` sonst."""
+    front = type_line.split(" // ")[0].split(" — ")[0].lower().split()
+    return next((t for t in _TYPE_ORDER if t in front), edhrec.OTHER)
+
+
+def build_edhrec(
+    page: edhrec.Page, deck: Collection, owned: Collection | None, index: TagIndex, lookup: Fetch
+) -> dict[str, Any]:
+    """EDHREC-Karten eines Commanders im Format von `build`, mit Lift, Gruppe und Besitzstatus."""
+    wanted = Collection()
+    for card in page.cards:
+        wanted.add(card.name, 1)
+    data = assemble(wanted, lookup(wanted.names.values()), index)
+    by_key = {match_key(c.name): c for c in page.cards}
+    for card in data["cards"]:
+        info = by_key[match_key(card["name"])]
+        card.update(
+            group=info.group or type_group(card["type_line"]),
+            lift=round(info.lift, 2),
+            synergy=round(info.synergy, 4),
+            inclusion=round(info.inclusion, 4),
+            num_decks=info.num_decks,
+            in_deck=match_key(card["name"]) in deck.counts,
+            owned=None if owned is None else owned.amount(card["name"]),
+        )
+    return data

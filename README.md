@@ -102,16 +102,23 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
    (Richtwerte für Commander), dazu Kartentypen und Manakurve. Ein Klick auf eine Kategorie
    zeigt ihre Karten. „Kategorien anpassen“ ändert Tags und Zielbereiche je Deck. Sie werden wie
    die Blacklist auf dem Server gespeichert.
-7. „Exportieren“ am Tag (oder „Alle exportieren“) gibt die Karten als Textliste (`1 Sol Ring`)
+7. „EDHREC“ (ganz rechts): Commander wählen (je Deck gespeichert), dann stehen die beliebtesten
+   Karten dieses Commanders bei EDHREC nach Typ sortiert da, absteigend nach **Lift** (oder
+   Synergie/Verbreitung), mit „Im Deck“ und „Besitz“. Filter zeigen z. B. nur Karten, die du
+   besitzt, aber nicht im Deck hast. Die Gruppierung nach Typ lässt sich ausschalten (eine Liste). EDHREC hat keine offizielle Schnittstelle: Die Daten werden
+   je Commander dauerhaft in `data/web/edhrec/` gespeichert, nach 7 Tagen neu geladen, und bleiben
+   nutzbar, falls EDHREC nicht mehr antwortet.
+8. „Exportieren“ am Tag (oder „Alle exportieren“) gibt die Karten als Textliste (`1 Sol Ring`)
    zum Kopieren oder als `.txt` aus, zum Einfügen in Moxfield (Deck → Import/Bulk Edit).
    Beim Deck zählt die Anzahl im Deck, bei der Sammlung immer 1.
-8. „Sammlung ohne Deck“ (über der Tag-Liste) zeigt dieselbe Tag-Ansicht für Karten, die du
+9. „Sammlung ohne Deck“ (Reiter über der Ansicht) zeigt dieselbe Tag-Ansicht für Karten, die du
    besitzt, aber nicht im Deck hast, standardmäßig nur in der Farbidentität des Decks (ohne
    Basic Lands). Die Sammlung ist der neueste Moxfield-Export in `data/` (wie bei `missing`),
    oder `--collection <csv>`. Der erste Aufruf nach dem Start fragt alle Namen bei Scryfall ab
    und dauert bei großen Sammlungen eine Weile (eine Ladeanzeige zeigt den Fortschritt). Die Karten
    liegen danach in `.cache/web_cards.json` (24 Stunden), auch nach einem Neustart geht es schnell.
-9. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen.
+10. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen, an EDHREC nur
+    der Name des gewählten Commanders.
 
 Details: [specs/web.md](specs/web.md).
 

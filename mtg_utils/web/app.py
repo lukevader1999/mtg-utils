@@ -1,12 +1,14 @@
 """Routen der Web-App als reine Funktion: (Methode, Pfad, Inhalt) -> (Status, JSON)."""
 
 import functools
+from datetime import datetime, timezone
 from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from .. import cards as card_search
 from ..cards import Card
+from .. import edhrec as edhrec_source
 from ..collection.models import Collection
 from ..deck import config as deck_config
 from ..errors import MtgUtilsError
@@ -86,7 +88,9 @@ class App:
         store: Store,
         collection: Callable[[], tuple[str, Collection]] | None = None,
         named: Callable[[str], Card] = card_search.fetch_named,
+        edhrec: edhrec_source.EdhrecStore | None = None,
     ) -> None:
+        self.edhrec = edhrec
         self.index, self.lookup, self.store, self.collection = index, lookup, store, collection
         self.named = functools.lru_cache(maxsize=256)(named)
 
@@ -99,6 +103,7 @@ class App:
         categories = [dict(c) for c in config.DEFAULT_CATEGORIES] if custom is None else custom
         return {
             **{k: deck[k] for k in ("id", "name", "updated", "blacklist")},
+            "commander": deck.get("commander"),
             "categories": categories,
             "customized": custom is not None,
         }
@@ -148,6 +153,14 @@ class App:
                         fields["name"] = _name(name)
                     if isinstance(body, dict) and "blacklist" in body:
                         fields["blacklist"] = _patterns(body["blacklist"])
+                    if isinstance(body, dict) and "commander" in body:
+                        value = body["commander"]
+                        if value is not None and not isinstance(value, str):
+                            raise HttpError(400, "Commander muss Text sein.")
+                        value = (value or "").strip()
+                        if len(value) > config.MAX_NAME_LENGTH:
+                            raise HttpError(400, "Commander-Name zu lang.")
+                        fields["commander"] = value or None
                     if isinstance(body, dict) and "categories" in body:
                         value = body["categories"]
                         fields["categories"] = None if value is None else _categories(value)
@@ -169,6 +182,32 @@ class App:
                 restrict = query.get("all") != ["1"]
                 result = api.build_candidates(owned, deck["text"], self.index, self.lookup, restrict)
                 return 200, {**result, "source": name, "restricted": restrict}
+            case ["decks", deck_id, "edhrec"] if method == "GET":
+                deck = self.store.get_deck(deck_id)
+                if deck is None:
+                    raise HttpError(404, "Deck nicht gefunden.")
+                commander = deck.get("commander")
+                if not commander:
+                    raise HttpError(400, "Kein Commander gewählt.")
+                if self.edhrec is None:
+                    raise HttpError(400, "EDHREC ist nicht konfiguriert.")
+                slug = edhrec_source.commander_slug(commander)
+                page = self.edhrec.get(slug, refresh=query.get("refresh") == ["1"])
+                try:
+                    owned = self.collection()[1] if self.collection else None
+                except MtgUtilsError:
+                    owned = None
+                data = api.build_edhrec(page, api.parse_deck(deck["text"]), owned, self.index, self.lookup)
+                return 200, {
+                    "commander": commander,
+                    "slug": slug,
+                    "fetched": datetime.fromtimestamp(page.fetched, timezone.utc).isoformat(timespec="seconds"),
+                    "stale": page.stale,
+                    "error": page.error,
+                    "decks": max((c.potential_decks for c in page.cards), default=0),
+                    "owned_known": owned is not None,
+                    "data": data,
+                }
             case ["card"]:
                 if method == "GET":
                     text = (query.get("name") or [""])[0].strip()

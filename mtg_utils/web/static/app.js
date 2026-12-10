@@ -12,13 +12,16 @@ const state = {
   source: "deck",       // "deck", "overview" (Zusammensetzung) oder "collection" (Sammlung ohne Deck)
   openCats: new Set(),  // aufgeklappte Kategorien der Übersicht
   coll: null,           // Antwort für "collection", wird beim ersten Öffnen geladen
+  edhrec: null,         // Antwort für "edhrec" (Commander des Decks), wird beim ersten Öffnen geladen
+  edSort: "lift", edFilter: "all",
+  edGroup: localStorage.getItem("mtg-utils.edGroup") !== "0",  // EDHREC: nach Typ gruppieren
   collRestricted: true, // nur Karten in der Farbidentität des Decks
 };
 // Suche in der eigenen Moxfield-Collection (zeigt auch, in welchem Binder die Karte liegt)
 const moxfieldUrl = (card) => "https://moxfield.com/collection?q=" + encodeURIComponent(card.name.split(" // ")[0]);
 const moxfieldLink = (card, { text = "Moxfield", ...props } = {}) => h("a", { href: moxfieldUrl(card), target: "_blank", rel: "noopener",
   title: "In meiner Moxfield-Collection suchen", onclick: (e) => e.stopPropagation(), ...props }, text);
-const data = () => (state.source === "collection" ? state.coll : state.deck?.data);
+const data = () => (state.source === "collection" ? state.coll : state.source === "edhrec" ? state.edhrec?.data : state.deck?.data);
 
 async function call(method, url, body) {
   const res = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -101,7 +104,7 @@ async function loadDeck(id) {
   status("Lädt …");
   try {
     state.deck = await call("GET", `/api/decks/${id}`);
-    state.open = []; state.search = ""; $("#tag-search").value = ""; state.coll = null;
+    state.open = []; state.search = ""; $("#tag-search").value = ""; state.coll = null; state.edhrec = null; state.edError = "";
     status("");
     if (state.deck.error) { status(state.deck.error, true); openLoad(true); }
     else $("#load").hidden = true;
@@ -130,10 +133,10 @@ async function save() {
     if (state.editing) {
       const res = await call("PUT", `/api/decks/${state.deck.id}`, { name, text });
       state.deck = { ...state.deck, ...res, error: undefined };
-      state.coll = null;
+      state.coll = null; state.edhrec = null;
     } else {
       state.deck = await call("POST", "/api/decks", { name, text });
-      state.open = []; state.coll = null;
+      state.open = []; state.coll = null; state.edhrec = null;
     }
     state.decks = (await call("GET", "/api/decks")).decks;
     $("#load").hidden = true; status("");
@@ -169,7 +172,7 @@ function readHash() {
   state.open = (p.get("open") || "").split(",").filter(Boolean);
   state.view = p.get("view") === "names" ? "names" : "images";
   state.mode = ["and", "or"].includes(p.get("mode")) ? p.get("mode") : "separate";
-  state.source = ["collection", "overview"].includes(p.get("source")) ? p.get("source") : "deck";
+  state.source = ["collection", "overview", "edhrec"].includes(p.get("source")) ? p.get("source") : "deck";
   return p.get("deck");
 }
 
@@ -207,6 +210,7 @@ async function fetchCollection() {
 }
 
 function render() {
+  $("#edhrec").hidden = true;
   $("#app").hidden = $("#sourcebar").hidden = !state.deck?.data;
   if (!state.deck?.data) { hideLoading(); return; }
   if (state.source === "collection" && !state.coll) {
@@ -217,6 +221,7 @@ function render() {
     return;
   }
   if (state.source !== "collection" || state.coll) $("#loading").hidden = true;
+  if (state.source === "edhrec") { renderEdhrecTab(); return; }
   const d = data();
   state.open = state.open.filter(tagByKey);
   for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === state.source);
@@ -239,6 +244,85 @@ function render() {
   if (overview) { renderOverview(); return; }
   renderTags();
   renderPanels();
+}
+
+// ---------- EDHREC: beliebte Karten des Commanders, nach Typ und Lift ----------
+const ED_GROUPS = [["creature", "Kreaturen"], ["instant", "Instants"], ["sorcery", "Sorceries"], ["artifact", "Artefakte"],
+  ["enchantment", "Verzauberungen"], ["planeswalker", "Planeswalker"], ["battle", "Schlachten"], ["land", "Länder"], ["other", "Sonstige"]];
+
+function edNote(text, kind = "") {
+  const note = $("#ed-note");
+  if (kind === "busy") note.replaceChildren(h("progress"), h("p", {}, text));
+  else note.replaceChildren(h("span", { class: kind }, text));
+}
+
+async function loadEdhrec(refresh = false) {
+  if (state.edLoading) return;
+  state.edLoading = true; state.edError = "";
+  const id = state.deck.id;
+  $("#ed-groups").replaceChildren();
+  edNote("Daten werden von EDHREC geholt und bei Scryfall nachgeschlagen …", "busy");
+  try {
+    const res = await call("GET", `/api/decks/${id}/edhrec${refresh ? "?refresh=1" : ""}`);
+    if (state.deck?.id === id) state.edhrec = res;
+  } catch (e) {
+    state.edError = e.message;
+  }
+  state.edLoading = false;
+  render();
+}
+
+function renderEdhrecTab() {
+  for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === "edhrec");
+  $("#colors-label").hidden = true;
+  $("#app").hidden = false;
+  $("#app").classList.add("overview");
+  $("aside").hidden = $("#cards").hidden = $("#overview").hidden = true;
+  $("#edhrec").hidden = false;
+  if (!$("#status").style.color) status("");
+  const commander = state.deck.commander;
+  if (document.activeElement !== $("#ed-commander")) $("#ed-commander").value = commander || "";
+  const cards = [...state.deck.data.cards].sort((a, b) => /Legendary/.test(b.type_line) - /Legendary/.test(a.type_line) || a.name.localeCompare(b.name));
+  $("#ed-cmd-list").replaceChildren(...cards.map((c) => h("option", { value: c.name.split(" // ")[0] })));
+  $("#ed-sort").value = state.edSort; $("#ed-filter").value = state.edFilter; $("#ed-group").checked = state.edGroup;
+  for (const b of document.querySelectorAll("#ed-view button")) b.setAttribute("aria-pressed", b.dataset.view === state.view);
+  $("#ed-refresh").hidden = !commander;
+  $("#ed-info").textContent = "";
+  if (!commander) { edNote("Wähle deinen Commander aus (Namen eintippen oder aus der Liste nehmen) und klicke auf „Laden“.", ""); $("#ed-groups").replaceChildren(); return; }
+  if (state.edLoading) return;
+  if (!state.edhrec) {
+    if (state.edError) { edNote(state.edError, "err"); $("#ed-groups").replaceChildren(); return; }
+    loadEdhrec(); return;
+  }
+  const r = state.edhrec;
+  const date = new Date(r.fetched).toLocaleDateString("de-DE");
+  $("#ed-info").textContent = `${r.commander} · ${r.decks} Decks bei EDHREC · Stand ${date}`;
+  const notes = [];
+  if (r.stale) notes.push(`EDHREC liefert gerade keine neuen Daten (${r.error}). Es werden die gespeicherten Daten vom ${date} verwendet.`);
+  if (!r.owned_known) notes.push("Keine Sammlung gefunden: Besitz ist unbekannt.");
+  edNote(notes.join(" "), r.stale ? "err" : "muted");
+  renderEdhrecGroups();
+}
+
+function renderEdhrecGroups() {
+  const r = state.edhrec, cards = r.data.cards;
+  const owned = (c) => (c.owned ?? 0) > 0;
+  const filters = {
+    all: () => true, notdeck: (c) => !c.in_deck, deck: (c) => c.in_deck,
+    owned: (c) => !c.in_deck && owned(c), missing: (c) => !c.in_deck && !owned(c),
+  };
+  const keep = filters[state.edFilter] || filters.all;
+  const itemsOf = (list) => list.filter(keep)
+    .sort((a, b) => b[state.edSort] - a[state.edSort] || a.name.localeCompare(b.name))
+    .map((c) => ({ id: c.id, direct: true,
+      badge: `Lift ${c.lift.toFixed(1)} · ${percent(c.inclusion)}`,
+      inDeck: c.in_deck,
+      mark: c.in_deck ? "Im Deck" : owned(c) ? `Besitz ×${c.owned}` : "" }));
+  const groups = (state.edGroup
+    ? ED_GROUPS.map(([key, label]) => [label, itemsOf(cards.filter((c) => c.group === key))])
+    : [["Alle Karten", itemsOf(cards)]]
+  ).filter(([, items]) => items.length).map(([label, items]) => panel(label, items, null, true));
+  $("#ed-groups").replaceChildren(...(groups.length ? groups : [h("p", { class: "muted" }, "Keine Karten für diesen Filter.")]));
 }
 
 // ---------- Übersicht: Kategorien, Typen, Manakurve ----------
@@ -408,7 +492,7 @@ function renderPanels() {
   }
 }
 
-function panel(title, items, tag) {
+function panel(title, items, tag, keepOrder = false) {
   const copies = items.reduce((n, c) => n + data().cards[c.id].copies, 0);
   const inDeck = tag && state.source === "collection" ? state.deck.data.tags.find((t) => key(t) === key(tag)) : null;
   const el = h("details", { class: "panel", open: true },
@@ -418,7 +502,7 @@ function panel(title, items, tag) {
       h("button", { class: "exp", type: "button", title: "Karten als Textliste für den Moxfield-Import",
         onclick: (e) => { e.preventDefault(); e.stopPropagation(); exportCards(title, items); } }, "Exportieren"),
       tag && h("button", { class: "x", type: "button", "aria-label": "Schließen", onclick: (e) => { e.preventDefault(); toggleTag(key(tag)); } }, "×")),
-    state.view === "images" ? grid(items) : names(items));
+    state.view === "images" ? grid(items, keepOrder) : names(items, keepOrder));
   return el;
 }
 
@@ -440,28 +524,29 @@ const allItems = () => data().cards.map((c) => ({ id: c.id, direct: true }));
 
 function indicator(c) { return c.direct ? null : "über Kind-Tag"; }
 
-function grid(items) {
+function grid(items, keepOrder = false) {
   const cards = data().cards;
-  return h("div", { class: "grid" }, sorted(items).map((c) => {
+  return h("div", { class: "grid" }, (keepOrder ? items : sorted(items)).map((c) => {
     const card = cards[c.id];
     const el = h("div", { class: "card" + (card.images ? "" : " noimg"), tabindex: 0, role: "button", "aria-label": card.name,
       onclick: () => showDetail(card), onkeydown: (e) => { if (e.key === "Enter") showDetail(card); } },
       card.images ? h("img", { src: card.images.normal, alt: card.name, loading: "lazy" }) : card.name,
       card.copies > 1 && h("span", { class: "copies" }, `×${card.copies}`),
-      indicator(c) && h("span", { class: "ind" }, indicator(c)),
+      (c.badge || indicator(c)) && h("span", { class: "ind" }, c.badge || indicator(c)),
+      c.mark && h("span", { class: "stat" + (c.inDeck ? " deck" : "") }, c.mark),
       moxfieldLink(card, { class: "mox", text: "M" }));
     if (card.images) hoverPreview(el, card);
     return el;
   }));
 }
 
-function names(items) {
+function names(items, keepOrder = false) {
   const cards = data().cards;
-  return h("ul", { class: "names" }, sorted(items).map((c) => {
+  return h("ul", { class: "names" }, (keepOrder ? items : sorted(items)).map((c) => {
     const card = cards[c.id];
     const li = h("li", { tabindex: 0, onclick: () => showDetail(card), onkeydown: (e) => { if (e.key === "Enter") showDetail(card); } },
       card.copies > 1 ? h("span", { class: "c" }, `${card.copies}× `) : null, card.name,
-      indicator(c) && h("span", { class: "c" }, ` (${indicator(c)})`), " ", moxfieldLink(card, { class: "mox-name", text: "↗ Moxfield" }));
+      indicator(c) && h("span", { class: "c" }, ` (${indicator(c)})`), c.badge && h("span", { class: "c" }, ` · ${c.badge}`), c.mark && h("span", { class: "stat" }, c.mark), " ", moxfieldLink(card, { class: "mox-name", text: "↗ Moxfield" }));
     if (card.images) hoverPreview(li, card);
     return li;
   }));
@@ -483,7 +568,7 @@ function hoverPreview(el, card) {
 
 // Karte im Dialog. `ctx`: {ds, where} für Karten aus dem Deck / der Sammlung (Tags anklickbar),
 // {external: {direct, inherited}} für beliebige Karten von Scryfall (Tags verlinken dorthin).
-function showDetail(card, ctx = { ds: data(), where: state.source === "collection" ? "collection" : "deck" }) {
+function showDetail(card, ctx = { ds: data(), where: ["collection", "edhrec"].includes(state.source) ? state.source : "deck" }) {
   $("#preview").hidden = true;
   const dlg = $("#detail");
   let back = false;
@@ -506,7 +591,7 @@ function showDetail(card, ctx = { ds: data(), where: state.source === "collectio
     ? { direct: ctx.external.direct, inherited: ctx.external.inherited }
     : Object.fromEntries(["direct", "inherited"].map((kind) => [kind,
         ctx.ds.tags.filter((t) => t.kind === kind && t.cards.some((c) => c.id === card.id)).map((t) => ({ slug: t.slug, label: t.label }))]));
-  const chip = (kind, t) => ctx.external
+  const chip = (kind, t) => ctx.external || ctx.where === "edhrec"
     ? h("a", { class: "chip", href: `https://scryfall.com/search?order=edhrec&q=otag%3A${encodeURIComponent(t.slug)}`, target: "_blank", rel: "noopener", title: "Bei Scryfall suchen" }, t.label)
     : h("button", { class: "chip", type: "button", "aria-pressed": state.open.includes(`${kind}:${t.slug}`),
         onclick: () => {
@@ -599,6 +684,24 @@ async function init() {
     if (e.key === "Escape") { closeResults(); search.focus(); }
   };
   document.addEventListener("click", (e) => { if (!e.target.closest("#card-search-box")) closeResults(); });
+  $("#ed-load").onclick = async () => {
+    const name = $("#ed-commander").value.trim();
+    try {
+      const res = await call("PUT", `/api/decks/${state.deck.id}`, { commander: name || null });
+      state.deck.commander = res.commander; state.edhrec = null; state.edError = "";
+    } catch (e) { edNote(e.message, "err"); return; }
+    render();
+  };
+  $("#ed-commander").onkeydown = (e) => { if (e.key === "Enter") $("#ed-load").click(); };
+  $("#ed-refresh").onclick = () => { state.edhrec = null; loadEdhrec(true); };
+  $("#ed-sort").onchange = (e) => { state.edSort = e.target.value; render(); };
+  $("#ed-group").onchange = (e) => {
+    state.edGroup = e.target.checked;
+    try { localStorage.setItem("mtg-utils.edGroup", state.edGroup ? "1" : "0"); } catch {}
+    render();
+  };
+  $("#ed-filter").onchange = (e) => { state.edFilter = e.target.value; render(); };
+  for (const b of document.querySelectorAll("#ed-view button")) b.onclick = () => { state.view = b.dataset.view; writeHash(); render(); };
   $("#edit-categories").onclick = openCategories;
   $("#categories-close").onclick = () => $("#categories").close();
   $("#cat-add").onclick = () => $("#cat-table tbody").append(catEditRow());

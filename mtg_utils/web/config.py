@@ -36,3 +36,5 @@ MAX_CATEGORIES = 30
 MAX_CATEGORY_NAME = 60
 MAX_CATEGORY_TAGS = 30
 MAX_TARGET = 200
+
+EDHREC_DIR = "edhrec"  # im Datenordner: Rohdaten je Commander, werden nie automatisch gelöscht

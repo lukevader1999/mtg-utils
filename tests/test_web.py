@@ -466,3 +466,65 @@ def test_card_lookup_keeps_progress_on_error(tmp_path, monkeypatch):
     calls = []
     CardLookup(lambda n: calls.append(list(n)) or fake_fetch(n), cache_path=path)(["Wrath"])
     assert calls == []  # Wrath stand schon im Zwischenspeicher
+
+
+def edhrec_app(index, store, tmp_path, fetch=None):
+    from mtg_utils import edhrec
+    names = {"Wrath": A, "Pyroclasm": B, "Volcanic Salvo": B}
+
+    def lookup(wanted):
+        return {
+            match_key(n): Card(n, "Instant" if n == "Volcanic Salvo" else "Sorcery", "u", names[n], image_normal="n.png")
+            for n in wanted if n in names
+        }
+
+    raw = {"container": {"json_dict": {"cardlists": [
+        {"tag": "sorceries", "header": "x", "cardviews": [
+            {"name": "Wrath", "lift": 4.2, "synergy": 0.3, "num_decks": 40, "potential_decks": 100},
+            {"name": "Pyroclasm", "lift": 1.1, "synergy": 0.0, "num_decks": 10, "potential_decks": 100},
+            {"name": "Unbekannt", "lift": 9.0, "synergy": 0.0, "num_decks": 1, "potential_decks": 100}]},
+        {"tag": "highliftcards", "header": "x", "cardviews": [
+            {"name": "Volcanic Salvo", "lift": 33.8, "synergy": 0.1, "num_decks": 12, "potential_decks": 100},
+            {"name": "Wrath", "lift": 4.2, "synergy": 0.3, "num_decks": 40, "potential_decks": 100}]}]}}}
+    store_e = edhrec.EdhrecStore(tmp_path / "e", fetch or (lambda slug: raw))
+    return App(index, lookup, store, collection_source(tmp_path), edhrec=store_e)
+
+
+def test_app_edhrec(index, store, tmp_path):
+    app = edhrec_app(index, store, tmp_path)
+    deck_id = app.handle("POST", "/api/decks", {"text": "1 Wrath"})[1]["id"]
+    assert app.handle("GET", f"/api/decks/{deck_id}/edhrec")[0] == 400  # kein Commander
+    status, meta = app.handle("PUT", f"/api/decks/{deck_id}", {"commander": " Saruman, the White Hand "})
+    assert meta["commander"] == "Saruman, the White Hand"
+    status, body = app.handle("GET", f"/api/decks/{deck_id}/edhrec")
+    assert status == 200 and body["slug"] == "saruman-the-white-hand" and not body["stale"]
+    assert body["decks"] == 100 and body["owned_known"]
+    cards = {c["name"]: c for c in body["data"]["cards"]}
+    assert set(cards) == {"Wrath", "Pyroclasm", "Volcanic Salvo"}  # Unbekannt: nicht bei Scryfall
+    assert cards["Volcanic Salvo"]["group"] == "instant" and cards["Volcanic Salvo"]["lift"] == 33.8
+    assert cards["Wrath"]["lift"] == 4.2 and cards["Wrath"]["in_deck"] and cards["Wrath"]["group"] == "sorcery"
+    assert cards["Pyroclasm"]["owned"] == 2 and not cards["Pyroclasm"]["in_deck"]
+    assert cards["Pyroclasm"]["inclusion"] == 0.1
+    assert app.handle("PUT", f"/api/decks/{deck_id}", {"commander": 5})[0] == 400
+    assert app.handle("PUT", f"/api/decks/{deck_id}", {"commander": None})[1]["commander"] is None
+    assert app.handle("GET", f"/api/decks/{deck_id}/edhrec")[0] == 400
+
+
+def test_app_edhrec_errors(index, store, tmp_path):
+    def broken(slug):
+        raise MtgUtilsError("EDHREC kennt keinen Commander.")
+
+    app = edhrec_app(index, store, tmp_path, broken)
+    deck_id = app.handle("POST", "/api/decks", {"text": "1 Wrath"})[1]["id"]
+    app.handle("PUT", f"/api/decks/{deck_id}", {"commander": "Niemand"})
+    status, body = app.handle("GET", f"/api/decks/{deck_id}/edhrec")
+    assert status == 400 and "kennt keinen" in body["error"]
+
+
+@pytest.mark.parametrize("line,group", [
+    ("Legendary Creature — Human Wizard", "creature"), ("Artifact Creature — Golem", "creature"),
+    ("Basic Land — Island", "land"), ("Sorcery // Land", "sorcery"), ("Artifact — Equipment", "artifact"),
+    ("Legendary Enchantment — Saga", "enchantment"), ("Tribal Kindred", "other"),
+])
+def test_type_group(line, group):
+    assert api.type_group(line) == group

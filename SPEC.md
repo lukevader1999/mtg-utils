@@ -79,6 +79,7 @@ Anforderungen:
       links.py        Kartennamen in Notizen verlinken
       scryfall.py     gemeinsamer Scryfall-Zugang (Anfrage, Fehler, URL-Bereinigung)
       cache.py        gemeinsamer Download mit Cache (`.cache/`, 24 h)
+      edhrec.py       EDHREC-Empfehlungen je Commander, dauerhafter Speicher (specs/web.md)
       collection/     Sammlung: neutrales Modell, Adapter je Quelle (Moxfield), Textliste
       missing/        fehlende Karten eines Sets, mit eigener config.py
       deck/           Tag-Auswertung eines Decks, mit eigener config.py

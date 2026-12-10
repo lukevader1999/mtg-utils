@@ -8,7 +8,8 @@ Eine lokale Web-App, in der man ein Deck lädt und die Funktions-Tags interaktiv
 Tag anklicken, die Karten dieses Tags klappen mit Kartenbildern auf, nochmal klicken, sie
 klappen zu. Dazu kommen eine Übersicht zum Deckbauen (Kategorien mit Ampel, Typen, Manakurve),
 die Ansicht der Sammlungskarten, die nicht im Deck sind, eine Kartensuche mit Tags, Export als
-Textliste und Links in die Moxfield-Collection. Die Markdown-Ausgabe von `deck` bleibt
+Textliste, Links in die Moxfield-Collection und die beliebtesten Karten des Commanders bei EDHREC
+(nach Typ, mit Lift). Die Markdown-Ausgabe von `deck` bleibt
 unverändert bestehen.
 
 Die App soll lokal laufen, später auf dem Homelab und irgendwann öffentlich gehostet
@@ -26,7 +27,7 @@ werden können. Das bestimmt die Regeln in Abschnitt 3.
 ## 3. Regeln für den Betrieb
 - **Ein Nutzer, Speicher auf dem Server.** Decks und Blacklist liegen als JSON-Dateien im
   Ordner `data/web/` (`--data-dir` ändert ihn; `data/` ist in `.gitignore`): `decks/<id>.json`
-  (Name, Text, deck-eigene Blacklist, eigene Kategorien, Änderungszeit) und `blacklist.json` (Liste für alle
+  (Name, Text, Commander, deck-eigene Blacklist, eigene Kategorien, Änderungszeit) und `blacklist.json` (Liste für alle
   Decks; fehlt die Datei, gilt die Standardliste aus `deck/config.py`). Dadurch sind die Daten
   in jedem Browser und auf jedem Gerät gleich, das auf den Server zugreift.
 - **Kein Konto, kein Mehrbenutzerbetrieb.** Wer den Server erreicht, sieht und ändert alles.
@@ -39,6 +40,13 @@ werden können. Das bestimmt die Regeln in Abschnitt 3.
   aufgebaut; gespeichert wird nach jeder Abfrage, auch bei einem Fehler mittendrin. Ein fehlerhaftes Deck wird nicht gespeichert;
   schlägt nur die Auswertung eines gespeicherten Decks fehl (Scryfall nicht erreichbar), bleibt
   der Text les- und bearbeitbar.
+- **EDHREC-Daten bleiben erhalten.** EDHREC hat keine dokumentierte Schnittstelle (die Seiten
+  `json.edhrec.com/pages/commanders/<slug>.json` können sich ändern oder wegfallen). Darum liegen die
+  Rohdaten je Commander dauerhaft in `data/web/edhrec/<slug>.json` (nicht im löschbaren `.cache/`)
+  und werden **nie automatisch gelöscht**. Nach 7 Tagen wird neu geladen; schlägt das fehl (EDHREC
+  nicht erreichbar, Commander unbekannt oder verändertes Datenformat), gelten die gespeicherten
+  Daten unbegrenzt weiter und die Antwort meldet `stale` mit dem Grund. Nur gültig geparste Daten
+  werden gespeichert. Eine Anfrage je Commander, mit eigenem User-Agent.
 - **Keine Pfade vom Client.** IDs sind 12 Hex-Zeichen und werden geprüft; der Server liest
   und schreibt nur im Datenordner.
 - **Grenzen:** maximal 1 MB Anfrage, 500 Karten je Deck, Namen bis 100 Zeichen, bis 500
@@ -60,9 +68,10 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
 | `GET /api/decks` | Liste `{decks: [{id, name, updated}]}`, neueste zuerst |
 | `POST /api/decks` | `{name?, text}` → speichert und wertet aus; Antwort `{id, name, updated, blacklist, text, data}` |
 | `GET /api/decks/<id>` | wie oben, `data` frisch berechnet; bei Auswertungsfehler `data: null` und `error` |
-| `PUT /api/decks/<id>` | beliebig `{name, text, blacklist, categories}` (`categories: null` = Standard); mit `text` wird neu ausgewertet (`data` in der Antwort) |
+| `PUT /api/decks/<id>` | beliebig `{name, text, commander, blacklist, categories}` (`categories: null` = Standard, `commander: null` löscht); mit `text` wird neu ausgewertet (`data` in der Antwort) |
 | `DELETE /api/decks/<id>` | löscht |
 | `GET /api/decks/<id>/collection[?all=1]` | Karten der Sammlung, die nicht im Deck stehen, im Format von `data` plus `source` (Dateiname) und `restricted` |
+| `GET /api/decks/<id>/edhrec[?refresh=1]` | EDHREC-Karten des Commanders des Decks im Format von `data` (je Karte zusätzlich `group`, `lift`, `synergy`, `inclusion`, `num_decks`, `in_deck`, `owned`), plus `commander`, `slug`, `fetched`, `stale`, `error`, `decks`, `owned_known`; ohne Commander `400` |
 | `GET /api/card?name=<text>` | Eine beliebige Karte nach (unscharfem) Namen bei Scryfall (`cards/named?fuzzy=`), im Kartenformat von `data` ohne `id`/`copies`, plus `direct` und `inherited` (Tags `{slug, label}`); Treffer werden zwischengespeichert; unbekannt oder mehrdeutig: `400` |
 | `GET /api/blacklist` | `{patterns, default, customized}` |
 | `PUT /api/blacklist` | `{patterns: [...]}` setzt die Liste, `null` stellt den Standard wieder her |
@@ -71,6 +80,18 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
   das Deck eigene Kategorien hat). Kategorie: `{name, tags: [Slug], type, min, max}` mit
   `min`/`max` ganzzahlig 0–200 oder `null`; Pflicht sind ein Name und mindestens ein Tag oder
   ein Typ, `min` ≤ `max`, höchstens 30 Kategorien. Ungültiges: `400`, nichts wird gespeichert.
+- **EDHREC:** Der Commander wird je Deck immer vom Nutzer gewählt (`commander`, Freitext bis 100
+  Zeichen, wird nicht automatisch erkannt). Slug: Vorderseitenname, ohne Akzente und Apostroph,
+  Kleinbuchstaben, Bindestriche (`Saruman, the White Hand` → `saruman-the-white-hand`). Die
+  Typlisten von EDHREC (Kreaturen, Instants, Sorceries, Artefakte, Verzauberungen, Planeswalker,
+  Schlachten, Länder) werden zusammengeführt (Nutz- und Mana-Artefakte, Nutz- und normale Länder).
+  Je Typliste liefert EDHREC nur etwa die 50 beliebtesten Karten (nach Verbreitung). Karten mit
+  hohem Lift stehen oft **nur** in den Sammellisten (neue, Top-, High-Lift-Karten); diese werden
+  ebenfalls übernommen, ihre Gruppe wird aus der Scryfall-Typzeile abgeleitet (Land, Kreatur,
+  Planeswalker, Schlacht, Instant, Sorcery, Artefakt, Verzauberung). Bei Dubletten gewinnt die
+  Typliste. Karten ohne Scryfall-Treffer entfallen.
+  `inclusion` = `num_decks` / `potential_decks`; `owned` ist die Anzahl in der Sammlung (`null`,
+  wenn keine Sammlung gefunden wurde).
 - Eingabe `text`: Moxfield-CSV (Kopfzeile `Count,Name`, Proxys zählen mit) oder Textliste
   (`1 Sol Ring`, `2x Wrath (C21) 263`, `Plains`; `//` und `#` sind Kommentare).
 - Blacklist-Einträge sind Tag-Slugs oder Muster mit `*` und `?`; gespeichert wird getrimmt,
@@ -146,7 +167,16 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   Anzeige mit Fortschrittsbalken, Sekundenzähler und Hinweis die Ansicht (statt der alten Ansicht
   stehen zu lassen). Ein Wechsel auf „Deck“ ist währenddessen möglich; ein Fehler meldet sich in
   der Statuszeile und springt zurück auf „Deck“.
-- **Sammlung ohne Deck:** Umschalter „Deck / Sammlung ohne Deck / Übersicht“ über der Ansicht. Dieselbe
+- **EDHREC-Reiter (ganz rechts):** Oben Commander-Feld (Namen aus dem Deck als Vorschlag,
+  Legendäre zuerst) mit „Laden“ (speichert die Wahl im Deck) und „Neu von EDHREC laden“. Darunter
+  die Karten je Typ (Kreaturen bis Länder), **absteigend nach Lift** (alternativ Synergie oder
+  Verbreitung), mit Lift und Verbreitung als Marke und dem Status „Im Deck“ / „Besitz ×n“. Filter:
+  alle, nicht im Deck, in Sammlung aber nicht im Deck, weder im Deck noch in der Sammlung, im Deck.
+  Der Haken „nach Typ gruppieren“ (Standard an, im Browser gemerkt) schaltet auf eine einzige Liste
+  „Alle Karten“ um, ebenfalls nach der gewählten Sortierung. Bilder oder Namen, Exportieren je Gruppe, Kartendialog (Tags verlinken dort zu Scryfall). Hinweis
+  mit Datum, wenn EDHREC nicht antwortet und gespeicherte Daten gelten. Nur dieser Reiter, der
+  Lift ist (noch) nicht in den anderen Ansichten verfügbar.
+- **Sammlung ohne Deck:** Umschalter „Deck / Sammlung ohne Deck / Übersicht / EDHREC“ über der Ansicht. Dieselbe
   Tag-Ansicht (Akkordeon, Bilder, Blacklist, UND/ODER) für die Karten, die du besitzt, aber
   nicht im Deck hast. Ein Haken „nur Farbidentität des Decks“ (Standard an) begrenzt auf spielbare
   Karten. Die Tag-Überschrift zeigt zusätzlich, wie viele Karten dieses Tags schon im Deck sind.
@@ -179,6 +209,7 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
       api.py      Deck-Auswertung zu JSON (ohne HTTP, ohne Netzwerk)
       store.py    Speicher: Decks und Blacklist als JSON-Dateien
       app.py      Routen: (Methode, Pfad, Inhalt) -> (Status, JSON), ohne HTTP
+      (edhrec.py liegt im Paketstamm: EDHREC-Seiten, Parser, dauerhafter Speicher)
       lookup.py   Kartenabfrage bei Scryfall mit Zwischenspeicher (Speicher und `.cache/`)
       source.py   Sammlung: neuester Moxfield-Export, mit Zwischenspeicher je Dateiänderung
       server.py   HTTP-Schicht (`http.server`), Größenlimit, statische Dateien
@@ -196,6 +227,9 @@ Karten-Abfrager:
 - `store.py`: Anlegen, Ändern, Löschen, Neustart, ungültige IDs (Pfade), Blacklist.
 - `app.py`: Deck-Lebenszyklus, fehlerhaftes Deck wird nicht gespeichert, Auswertungsfehler
   beim Öffnen, Blacklist-Grenzen, Routen und Methoden.
+- `tests/test_edhrec.py`: Slug, Parser (Gruppen, Dubletten, unerwartetes Format), Speicher (frisch,
+  abgelaufen, Neustart, gespeicherte Daten bei Fehler oder neuem Format, beschädigte Datei);
+  `test_web.py`: Commander wählen, Route, Fehler.
 - `lookup.py`: Zwischenspeicher im Speicher und auf der Festplatte (Neustart, Ablauf, `refresh`,
   beschädigte Datei, Fortschritt bei Fehlern).
 - `api.py` (Sammlung): Deck abziehen, Basic Lands, Farbidentität, leeres Ergebnis; `source.py`: neueste Datei, fehlende Sammlung.
@@ -209,6 +243,7 @@ Karten-Abfrager:
 Die Oberfläche selbst wird manuell abgenommen (Windows und macOS, Chrome und Firefox).
 
 ## 8. Nicht im Umfang
+Automatische Commander-Erkennung, Partner-Commander, Lift in den anderen Ansichten,
 Konten und Mehrbenutzerbetrieb, Teilen per Kurzlink, Lesen der Web-Blacklist durch den Befehl `deck`, Bild-Proxy oder -Cache,
 Ersatz der Markdown-Ausgabe, Deck-Bearbeitung (Karten hinzufügen/entfernen), Rollen/Whitelist,
 Filter nach Moxfield-Bindern (der CSV-Export enthält sie nicht), Richtwerte für andere Formate als

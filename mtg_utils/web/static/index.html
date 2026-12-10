@@ -30,7 +30,7 @@
 
 <nav id="sourcebar" hidden>
   <div class="seg" id="source-seg">
-    <button type="button" data-source="deck" title="Die Karten des Decks nach Tags">Deck</button><button type="button" data-source="collection" title="Karten aus deiner Sammlung, die noch nicht im Deck sind">Sammlung ohne Deck</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Übersicht</button>
+    <button type="button" data-source="deck" title="Die Karten des Decks nach Tags">Deck</button><button type="button" data-source="collection" title="Karten aus deiner Sammlung, die noch nicht im Deck sind">Sammlung ohne Deck</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Übersicht</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC</button>
   </div>
   <div id="card-search-box">
     <input id="card-search" type="search" placeholder="Karte suchen, Tags ansehen …" autocomplete="off" aria-label="Karte suchen">
@@ -78,6 +78,26 @@
       <div><h3>Kartentypen</h3><div id="ov-types"></div></div>
       <div><h3>Manakurve <span id="ov-avg" class="muted"></span></h3><div id="ov-curve"></div></div>
     </div>
+  </section>
+  <section id="edhrec" hidden>
+    <div class="ov-head"><h2>EDHREC</h2><span id="ed-info" class="muted"></span></div>
+    <div class="row ed-pick">
+      <input id="ed-commander" list="ed-cmd-list" placeholder="Commander wählen …" autocomplete="off" aria-label="Commander">
+      <datalist id="ed-cmd-list"></datalist>
+      <button id="ed-load" type="button" class="primary">Laden</button>
+      <button id="ed-refresh" type="button" title="Daten jetzt von EDHREC neu laden">Neu von EDHREC laden</button>
+    </div>
+    <div class="toolbar">
+      <label class="muted">Sortieren nach <select id="ed-sort"><option value="lift">Lift</option><option value="synergy">Synergie</option><option value="inclusion">Verbreitung</option></select></label>
+      <label class="muted">Zeigen <select id="ed-filter">
+        <option value="all">alle</option><option value="notdeck">nicht im Deck</option>
+        <option value="owned">in Sammlung, nicht im Deck</option><option value="missing">weder im Deck noch in der Sammlung</option>
+        <option value="deck">im Deck</option></select></label>
+      <label class="muted"><input id="ed-group" type="checkbox" checked> nach Typ gruppieren</label>
+      <div class="seg" id="ed-view"><button type="button" data-view="images">Bilder</button><button type="button" data-view="names">Namen</button></div>
+    </div>
+    <div id="ed-note" role="status"></div>
+    <div id="ed-groups"></div>
   </section>
 </main>
 

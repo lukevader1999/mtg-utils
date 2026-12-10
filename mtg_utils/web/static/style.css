@@ -72,6 +72,11 @@ main.overview{grid-template-columns:1fr}
 #loading{padding:3rem 1rem;text-align:center}
 #loading progress{width:min(420px,80%);height:10px}
 #loading p{margin:.8rem 0 0}
+.ed-pick input{flex:1;max-width:360px}
+#ed-note{margin:.6rem 0}#ed-note progress{width:min(360px,80%)}#ed-note .err{color:#ff6b6b}
+.card .stat{position:absolute;top:4px;left:4px;background:#000c;color:#fff;border-radius:4px;padding:0 .3rem;font-size:11px}
+.card .stat.deck{background:#1f6f3a}
+.names .stat{font-size:12px;color:var(--muted);margin-left:.3rem}
 .toolbar{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:1rem}
 .panel>summary{display:flex;gap:.6rem;align-items:center;padding:.5rem .8rem;cursor:pointer;font-weight:600;list-style:none}
