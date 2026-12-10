@@ -25,6 +25,8 @@ class Card:
     image_back_small: str = ""
     image_back_normal: str = ""
     """Rückseite nur bei Karten, deren Seiten eigene Bilder haben (doppelseitig)."""
+    edhrec_rank: int = 0
+    """EDHREC-Rang (1 = am beliebtesten); 0 = kein Rang."""
 
 
 def _images(uris: Any) -> tuple[str, str]:
@@ -52,6 +54,7 @@ def _card(data: Any) -> Card:
             float(data.get("cmc") or 0),
             *front,
             *back,
+            int(data.get("edhrec_rank") or 0),
         )
     except (KeyError, IndexError, TypeError, AttributeError):
         raise MtgUtilsError("Scryfall: unerwartete Antwort.") from None

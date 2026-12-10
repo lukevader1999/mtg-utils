@@ -30,6 +30,10 @@
 
 <main id="app" hidden>
   <aside>
+    <div class="seg" id="source-seg" title="Karten des Decks oder Karten aus deiner Sammlung, die noch nicht im Deck sind">
+      <button type="button" data-source="deck">Deck</button><button type="button" data-source="collection">Sammlung ohne Deck</button>
+    </div>
+    <label id="colors-label" class="muted" hidden><input id="colors-only" type="checkbox" checked> nur Farbidentität des Decks</label>
     <div class="tabs" role="tablist">
       <button type="button" data-kind="direct" role="tab">Direkt</button>
       <button type="button" data-kind="inherited" role="tab">Oberkategorien</button>
@@ -44,8 +48,9 @@
         <button type="button" data-mode="separate">Einzeln</button><button type="button" data-mode="and">Schnitt (UND)</button><button type="button" data-mode="or">Vereinigung (ODER)</button>
       </div>
       <label class="muted" id="size-label">Größe <input id="size" type="range" min="120" max="400" step="10" value="240"></label>
-      <select id="sort" aria-label="Sortierung"><option value="name">Name</option><option value="cmc">Manawert</option></select>
+      <select id="sort" aria-label="Sortierung"><option value="name">Name</option><option value="cmc">Manawert</option><option value="edhrec">EDHREC-Rang</option></select>
       <button id="close-all" type="button">Alle schließen</button>
+      <button id="export-all" type="button" title="Alle Karten dieser Ansicht als Textliste">Alle exportieren</button>
     </div>
     <div id="panels"></div>
     <p id="empty" class="muted">Tag links anklicken, um seine Karten zu sehen.</p>
@@ -54,6 +59,13 @@
 
 <footer class="muted">Kartendaten und Bilder: <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a></footer>
 
+<dialog id="export">
+  <button type="button" class="close" id="export-close" aria-label="Schließen">×</button>
+  <h2 id="export-title">Export</h2>
+  <p class="muted" id="export-info"></p>
+  <textarea id="export-text" rows="16" readonly spellcheck="false"></textarea>
+  <div class="row"><button id="export-copy" type="button" class="primary">Kopieren</button><button id="export-download" type="button">Als .txt speichern</button><span id="export-msg" class="muted"></span></div>
+</dialog>
 <dialog id="blacklist">
   <button type="button" class="close" id="blacklist-close" aria-label="Schließen">×</button>
   <h2>Blacklist</h2>
@@ -69,7 +81,7 @@
   <button type="button" class="close" id="detail-close" aria-label="Schließen">×</button>
   <div class="detail-body">
     <div class="detail-image"><img alt=""><button type="button" id="flip" hidden>Rückseite</button></div>
-    <div class="detail-info"><h2></h2><p class="muted type"></p><p><a target="_blank" rel="noopener">Bei Scryfall</a></p><div class="chips"></div></div>
+    <div class="detail-info"><h2></h2><p class="muted type"></p><p><a target="_blank" rel="noopener">Bei Scryfall</a> · <a id="detail-mox" target="_blank" rel="noopener">In meiner Moxfield-Collection</a></p><div class="chips"></div></div>
   </div>
 </dialog>
 <script src="/static/app.js"></script>

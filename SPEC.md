@@ -12,6 +12,7 @@ Utilities gilt. Die fachlichen Regeln stehen je Utility in einer eigenen Datei.
 | `wants`  | Cardmarket-Wishlist in eine Notiz übernehmen | [specs/wants.md](specs/wants.md)   | umgesetzt |
 | `missing` | Fehlende Rares/Mythics eines Sets aus der Moxfield-Sammlung | [specs/missing.md](specs/missing.md) | umgesetzt |
 | `deck` | Häufigste Funktions-Tags eines Decks (Moxfield-CSV) | [specs/deck.md](specs/deck.md) | umgesetzt |
+| `textlist` | Moxfield-CSV als Textliste für den Moxfield-Import | [specs/textlist.md](specs/textlist.md) | umgesetzt |
 | `serve` | Web-Oberfläche für die Deck-Tag-Auswertung (Kartenbilder, aufklappbare Tags) | [specs/web.md](specs/web.md) | umgesetzt |
 
 ## 2. Aufruf
@@ -78,7 +79,7 @@ Anforderungen:
       links.py        Kartennamen in Notizen verlinken
       scryfall.py     gemeinsamer Scryfall-Zugang (Anfrage, Fehler, URL-Bereinigung)
       cache.py        gemeinsamer Download mit Cache (`.cache/`, 24 h)
-      collection/     Sammlung: neutrales Modell, Adapter je Quelle (Moxfield)
+      collection/     Sammlung: neutrales Modell, Adapter je Quelle (Moxfield), Textliste
       missing/        fehlende Karten eines Sets, mit eigener config.py
       deck/           Tag-Auswertung eines Decks, mit eigener config.py
       prices/         Preise, mit eigener config.py

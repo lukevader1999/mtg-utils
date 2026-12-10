@@ -45,13 +45,16 @@ aside{position:sticky;top:.5rem;max-height:calc(100vh - 1rem);display:flex;flex-
 #tag-list .bar{grid-column:1/4}
 #blacklist-text,#blacklist-deck-text{width:100%;font-family:ui-monospace,monospace;font-size:13px}
 #size-label{display:flex;align-items:center;gap:.4rem;font-size:13px}#size{padding:0}
+#colors-label{font-size:13px;display:flex;gap:.4rem;align-items:center}
 .toolbar{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:1rem}
 .panel>summary{display:flex;gap:.6rem;align-items:center;padding:.5rem .8rem;cursor:pointer;font-weight:600;list-style:none}
 .panel>summary::before{content:"▾";color:var(--muted)}
 .panel:not([open])>summary::before{content:"▸"}
 .panel .sub{font-weight:400;color:var(--muted)}
-.panel .x{margin-left:auto;padding:0 .5rem}
+.panel .exp{margin-left:auto;font-size:13px}
+.panel .x{padding:0 .5rem}
+#export-text{width:100%;font-family:ui-monospace,monospace;font-size:13px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--card-w,240px),1fr));gap:.6rem;padding:.2rem .8rem .8rem}
 .card{position:relative;cursor:pointer;border-radius:8px}
 .card img{display:block;width:100%;aspect-ratio:488/680;border-radius:5%;background:var(--line)}
@@ -61,6 +64,9 @@ aside{position:sticky;top:.5rem;max-height:calc(100vh - 1rem);display:flex;flex-
 .names{list-style:none;margin:0;padding:0 .8rem .8rem;columns:240px}
 .names li{padding:.15rem 0;cursor:pointer;break-inside:avoid}
 .names li:hover{color:var(--accent)}
+.card .mox{position:absolute;bottom:4px;right:4px;background:#000c;color:#fff;border-radius:4px;padding:0 .35rem;font-size:11px;text-decoration:none;opacity:0}
+.card:hover .mox,.card:focus-within .mox{opacity:1}
+.names .mox-name{font-size:12px;margin-left:.3rem;opacity:.6}
 .names .c{color:var(--muted)}
 #preview{position:fixed;z-index:10;pointer-events:none;width:300px}
 #preview img{width:100%;border-radius:5%;box-shadow:0 8px 30px #000a}

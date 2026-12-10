@@ -9,6 +9,7 @@ from . import cache, files, links
 from . import cards as card_search
 from .collection import config as collection_config
 from .collection import moxfield
+from .collection import textlist
 from .collection.models import Collection
 from .deck import config as deck_config
 from .deck import count as deck_count
@@ -28,6 +29,7 @@ from .prices.models import Stats as PriceStats
 from .tags import bulk as tags_bulk
 from .web import api as web_api
 from .web.app import App as WebApp
+from .web.source import CollectionSource
 from .web.store import Store
 from .web import config as web_config
 from .web.server import WebServer
@@ -299,11 +301,30 @@ def run_deck(args: argparse.Namespace) -> None:
         print(f"Ohne Tags: {', '.join(stats.untagged)}")
 
 
+def run_textlist(args: argparse.Namespace) -> None:
+    source = args.csv.expanduser()
+    _, text = files.read_text(source, "CSV")
+    collection = moxfield.parse(text, include_proxies=not args.no_proxies)
+    if not collection.counts:
+        raise MtgUtilsError("Die CSV enthält keine Karten.")
+    content = textlist.to_text(collection)
+    cards = sum(collection.counts.values())
+    if args.stdout or args.dry_run:
+        print(content, end="")
+        return
+    target = (args.output or source.with_suffix(".txt")).expanduser()
+    if target.resolve() == source.resolve():
+        raise MtgUtilsError("Die Ausgabedatei darf nicht die CSV selbst sein.")
+    old = target.read_bytes() if target.exists() else None
+    files.write(target, old, content.encode("utf-8"))
+    print(f"{len(collection.counts)} Zeilen ({cards} Karten) -> {target}")
+
+
 def run_serve(args: argparse.Namespace) -> None:
     index = tags_bulk.load_index(args.refresh)
     lookup = web_api.CardLookup()
     try:
-        app = WebApp(index, lookup, Store(args.data_dir))
+        app = WebApp(index, lookup, Store(args.data_dir), CollectionSource(args.collection))
         server = WebServer((args.host, args.port), app)
     except OSError as error:
         raise MtgUtilsError(f"Server nicht startbar ({error}).") from None
@@ -438,6 +459,20 @@ def _arguments() -> argparse.ArgumentParser:
     )
     deck.set_defaults(run=run_deck)
 
+    text = commands.add_parser(
+        "textlist",
+        parents=[common],
+        help="Moxfield-CSV als Textliste (`1 Sol Ring`) für den Moxfield-Import ausgeben",
+    )
+    text.add_argument("csv", type=Path, help="Moxfield-CSV (Deck oder Sammlung)")
+    text.add_argument(
+        "--output", "-o", type=Path,
+        help="Zieldatei (Standard: wie die CSV, mit Endung .txt)",
+    )
+    text.add_argument("--stdout", action="store_true", help="Liste ausgeben statt in eine Datei schreiben")
+    text.add_argument("--no-proxies", action="store_true", help="Karten mit Proxy=True weglassen")
+    text.set_defaults(run=run_textlist)
+
     serve = commands.add_parser(
         "serve", help="Web-Oberfläche für die Deck-Tag-Auswertung starten"
     )
@@ -446,6 +481,10 @@ def _arguments() -> argparse.ArgumentParser:
     serve.add_argument(
         "--data-dir", type=Path, default=web_config.DATA_DIR,
         help="Ordner für gespeicherte Decks und Blacklist (Standard: %(default)s)",
+    )
+    serve.add_argument(
+        "--collection", type=Path,
+        help="Moxfield-CSV der Sammlung (Standard: die neueste *.csv in data/)",
     )
     serve.add_argument("--refresh", action="store_true", help="Tag-Daten neu laden")
     serve.set_defaults(run=run_serve)

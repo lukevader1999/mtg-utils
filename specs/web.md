@@ -54,6 +54,7 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
 | `GET /api/decks/<id>` | wie oben, `data` frisch berechnet; bei Auswertungsfehler `data: null` und `error` |
 | `PUT /api/decks/<id>` | beliebig `{name, text, blacklist}`; mit `text` wird neu ausgewertet (`data` in der Antwort) |
 | `DELETE /api/decks/<id>` | löscht |
+| `GET /api/decks/<id>/collection[?all=1]` | Karten der Sammlung, die nicht im Deck stehen, im Format von `data` plus `source` (Dateiname) und `restricted` |
 | `GET /api/blacklist` | `{patterns, default, customized}` |
 | `PUT /api/blacklist` | `{patterns: [...]}` setzt die Liste, `null` stellt den Standard wieder her |
 
@@ -66,7 +67,7 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
       {
         "total": 94, "tagged": 88, "colors": "RG",
         "cards": [ { "id": 0, "name": "...", "copies": 1, "scryfall_uri": "...",
-                     "type_line": "...", "mana_cost": "...", "cmc": 3.0,
+                     "type_line": "...", "mana_cost": "...", "cmc": 3.0, "edhrec_rank": 1234 | null,
                      "images": {"small": "...", "normal": "..."} | null,
                      "images_back": {...} | null } ],
         "tags": [ { "slug": "removal", "label": "Removal", "kind": "direct|inherited",
@@ -79,6 +80,14 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
   (siehe 5). Zählregeln, Oberkategorien und Sortierung wie in [deck.md](deck.md) 4 (gleicher Code
   aus `deck/count.py`).
 - Doppelseitige Karten: `images` = Vorderseite, `images_back` = Rückseite (sonst `null`).
+- **Sammlung ohne Deck:** Quelle ist der neueste Moxfield-Export `data/*.csv` (wie bei
+  [missing](missing.md); `serve --collection <csv>` überschreibt), neu gelesen, wenn sich die
+  Datei ändert; Proxys zählen nicht als Besitz. Abgezogen werden alle Karten des Decks (nach
+  Namen, jeder Druck). Basic Lands zählen nicht. Standardmäßig bleiben nur Karten in der
+  Farbidentität des Decks (`?all=1` hebt das auf). `copies` ist die Anzahl im Besitz.
+  Die Auswertung ist die gleiche wie beim Deck (`assemble`). Alle Namen gehen dafür an
+  Scryfall; der erste Aufruf nach einem Start dauert bei großen Sammlungen (ca. 1400 Karten:
+  rund 50 s), danach liefert der Zwischenspeicher. Ohne Sammlung: Fehler 400 mit Hinweis.
 - `GET /` und `GET /static/...` liefern die Oberfläche aus `mtg_utils/web/static/`.
 
 ## 5. Oberfläche
@@ -98,12 +107,26 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
 - **Karten (rechts):** Klick auf einen Tag öffnet seine Karten **in der Liste darunter**
   (Akkordeon), erneuter Klick schließt. Mehrere Tags können gleichzeitig offen sein. Beim
   Aufklappen gibt es kein Neuladen.
-- **Kartenansicht:** Umschalter „Bilder / Namen“. Bilder als Raster mit `loading="lazy"`,
+- **Kartenansicht:** Sortierung nach Name, Manawert oder EDHREC-Rang (Karten ohne Rang am Ende). Umschalter „Bilder / Namen“. Bilder als Raster mit `loading="lazy"`,
   Anzahl der Kopien als Marke, Hover oder Klick zeigt die große Karte. Ein Klick auf den
   Namen führt zu Scryfall. Bei Tags: Markierung „direkt“ vs. „über Kind-Tag“.
 - **Filter über Tags hinweg:** Mehrere geöffnete Tags können als Schnitt (UND) oder
   Vereinigung (ODER) angezeigt werden. Das ist die Antwort auf Fragen wie „Karten, die
   Removal **und** Ramp sind“.
+- **Sammlung ohne Deck:** Umschalter „Deck / Sammlung ohne Deck“ über der Tag-Liste. Dieselbe
+  Tag-Ansicht (Akkordeon, Bilder, Blacklist, UND/ODER) für die Karten, die du besitzt, aber
+  nicht im Deck hast. Ein Haken „nur Farbidentität des Decks“ (Standard an) begrenzt auf spielbare
+  Karten. Die Tag-Überschrift zeigt zusätzlich, wie viele Karten dieses Tags schon im Deck sind.
+- **Export als Textliste:** Jedes Tag-Feld hat „Exportieren“, die Leiste „Alle exportieren“ (alle
+  Karten der Ansicht). Ein Dialog zeigt `<Anzahl> <Name>` je Zeile, sortiert nach Name, zum
+  Kopieren oder als `.txt`; das passt zum Import (Bulk Edit) eines Moxfield-Decks. Beim Deck
+  gilt die Anzahl im Deck, bei „Sammlung ohne Deck“ immer `1` (Kandidaten zum Hinzufügen). Nur
+  im Browser, keine Server-Route.
+- **Moxfield-Link:** Jede Karte verlinkt auf die Suche in der eigenen Moxfield-Collection
+  (`https://moxfield.com/collection?q=<Name>`, bei doppelseitigen Karten der Vorderseitenname):
+  im Detaildialog, im Raster als „M“ beim Überfahren, in der Namensansicht als „↗ Moxfield“.
+  Dort sieht man auch, in welchem Binder die Karte liegt (der CSV-Export enthält keine Binder).
+  Nur ein Link, keine Daten von Moxfield; das Format ist nicht dokumentiert und kann sich ändern.
 - **Karte → Tags:** Klick auf eine Karte zeigt ihre Tags; Klick auf einen davon öffnet ihn.
 - Link je Tag auf die Scryfall-Suche (`search_uri`, farbbegrenzt wie in `deck`).
 - Zustand der geöffneten Tags und der Ansicht steht in der URL (`#removal,ramp&view=names`),
@@ -116,6 +139,7 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
       api.py      Deck-Auswertung zu JSON (ohne HTTP, ohne Netzwerk)
       store.py    Speicher: Decks und Blacklist als JSON-Dateien
       app.py      Routen: (Methode, Pfad, Inhalt) -> (Status, JSON), ohne HTTP
+      source.py   Sammlung: neuester Moxfield-Export, mit Zwischenspeicher je Dateiänderung
       server.py   HTTP-Schicht (`http.server`), Größenlimit, statische Dateien
       static/     index.html, app.js, style.css
 - `api.py` ruft `deck/count.py`, `tags` und `cards` auf und ändert diese nicht, außer dass
@@ -130,6 +154,7 @@ Karten-Abfrager:
 - `store.py`: Anlegen, Ändern, Löschen, Neustart, ungültige IDs (Pfade), Blacklist.
 - `app.py`: Deck-Lebenszyklus, fehlerhaftes Deck wird nicht gespeichert, Auswertungsfehler
   beim Öffnen, Blacklist-Grenzen, Routen und Methoden.
+- `api.py` (Sammlung): Deck abziehen, Basic Lands, Farbidentität, leeres Ergebnis; `source.py`: neueste Datei, fehlende Sammlung.
 - `api.py`: Antwortform, Zählung gleich wie `deck`, Textliste und CSV, Farbüberschreibung,
   doppelseitige Karten, Karten ohne Bild, unbekannte und untaggte Karten, Grenzen.
 - `server.py`: echter Server auf freiem Port im Test: Deck-Roundtrip, Fehlerfälle (kaputtes

@@ -1,8 +1,10 @@
 """Routen der Web-App als reine Funktion: (Methode, Pfad, Inhalt) -> (Status, JSON)."""
 
-from collections.abc import Iterable
+from collections.abc import Callable
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
+from ..collection.models import Collection
 from ..deck import config as deck_config
 from ..errors import MtgUtilsError
 from ..tags.index import TagIndex
@@ -41,8 +43,14 @@ def _name(value: str | None) -> str:
 
 
 class App:
-    def __init__(self, index: TagIndex, lookup: Fetch, store: Store) -> None:
-        self.index, self.lookup, self.store = index, lookup, store
+    def __init__(
+        self,
+        index: TagIndex,
+        lookup: Fetch,
+        store: Store,
+        collection: Callable[[], tuple[str, Collection]] | None = None,
+    ) -> None:
+        self.index, self.lookup, self.store, self.collection = index, lookup, store, collection
 
     def _build(self, text: str) -> dict[str, Any]:
         return api.build(text, self.index, self.lookup)
@@ -52,15 +60,18 @@ class App:
         return {k: deck[k] for k in ("id", "name", "updated", "blacklist")}
 
     def handle(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
-        parts = [p for p in path.split("/") if p]
+        url = urlsplit(path)
+        parts = [p for p in url.path.split("/") if p]
         try:
-            return self._route(method, parts[1:], body)
+            return self._route(method, parts[1:], body, parse_qs(url.query))
         except MtgUtilsError as error:
             return 400, {"error": str(error)}
         except HttpError as error:
             return error.status, {"error": str(error)}
 
-    def _route(self, method: str, parts: list[str], body: Any) -> tuple[int, Any]:
+    def _route(
+        self, method: str, parts: list[str], body: Any, query: dict[str, list[str]]
+    ) -> tuple[int, Any]:
         match parts:
             case ["decks"]:
                 if method == "GET":
@@ -101,6 +112,16 @@ class App:
                 if method == "DELETE":
                     self.store.delete_deck(deck_id)
                     return 200, {}
+            case ["decks", deck_id, "collection"] if method == "GET":
+                deck = self.store.get_deck(deck_id)
+                if deck is None:
+                    raise HttpError(404, "Deck nicht gefunden.")
+                if self.collection is None:
+                    raise HttpError(400, "Keine Sammlung konfiguriert.")
+                name, owned = self.collection()
+                restrict = query.get("all") != ["1"]
+                result = api.build_candidates(owned, deck["text"], self.index, self.lookup, restrict)
+                return 200, {**result, "source": name, "restricted": restrict}
             case ["blacklist"]:
                 if method == "GET":
                     custom = self.store.blacklist()
@@ -112,7 +133,7 @@ class App:
                 if method == "PUT":
                     value = body.get("patterns") if isinstance(body, dict) else None
                     self.store.set_blacklist(None if value is None else _patterns(value))
-                    return self._route("GET", parts, None)
+                    return self._route("GET", parts, None, query)
             case _:
                 raise HttpError(404, "Nicht gefunden.")
         raise HttpError(405, "Methode nicht erlaubt.")

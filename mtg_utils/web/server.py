@@ -69,7 +69,7 @@ class _Handler(BaseHTTPRequestHandler):
             if body is ...:
                 return
             try:
-                status, data = self.server.app.handle(self.command, route, body)
+                status, data = self.server.app.handle(self.command, self.path, body)
             except Exception:  # noqa: BLE001
                 status, data = 500, {"error": "Interner Fehler."}
             self._json(status, data)

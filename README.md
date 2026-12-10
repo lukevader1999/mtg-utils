@@ -7,6 +7,7 @@ Werkzeuge rund um Magic: The Gathering für Markdown-Notizen:
 - `wants` übernimmt eine Cardmarket-Wishlist als Tabellen in eine Notiz.
 - `missing` zeigt, welche Rares/Mythics eines Sets in der Moxfield-Sammlung fehlen.
 - `deck` schreibt die häufigsten Funktions-Tags eines Decks in eine Notiz.
+- `textlist` wandelt eine Moxfield-CSV in eine Textliste für den Moxfield-Import um.
 - `serve` startet eine Web-Oberfläche, in der man die Tags eines Decks mit Kartenbildern durchklickt.
 
 Die Details stehen in [SPEC.md](SPEC.md).
@@ -47,7 +48,8 @@ Windows (unter macOS `.venv/bin/python`):
     .venv\Scripts\python -m mtg_utils missing <notiz.md> [--set <code>] [--collection <csv>] [--rarity rare,mythic] [--no-prices] [--export] [--refresh] [--dry-run]
     .venv\Scripts\python -m mtg_utils deck <notiz.md> [--deck <csv>] [--top 25] [--tag <tags>] [--colors <wubrg>] [--exclude <tags>] [--no-blacklist] [--refresh] [--dry-run]
 
-    .venv\Scripts\python -m mtg_utils serve [--host 127.0.0.1] [--port 8000] [--data-dir <ordner>] [--refresh]
+    .venv\Scripts\python -m mtg_utils textlist <datei.csv> [--output <datei.txt>] [--stdout] [--no-proxies] [--dry-run]
+    .venv\Scripts\python -m mtg_utils serve [--host 127.0.0.1] [--port 8000] [--data-dir <ordner>] [--collection <csv>] [--refresh]
 
 - `--dry-run` zeigt die Änderungen als Diff und schreibt nichts.
 - `--refresh` lädt die Preis- bzw. Tag-Daten neu, sonst gilt der Cache in `.cache/` 24 Stunden.
@@ -64,6 +66,16 @@ Windows (unter macOS `.venv/bin/python`):
    Um die Karten eines Tags zu sehen, in der Tabelle in der Spalte `Anzeigen` ein `x` setzen
    und `deck` erneut ausführen (auch `--tag removal,ramp` geht). Die Markierung bleibt erhalten.
    An Scryfall gehen nur Kartennamen. Die Tag-Daten stehen 24 Stunden im Cache.
+
+## Moxfield-CSV als Textliste (`textlist`)
+
+    .venv\Scripts\python -m mtg_utils textlist ~/Downloads/deck.csv
+
+Schreibt `deck.txt` neben die CSV mit einer Zeile `<Anzahl> <Name>` je Karte (nach Name
+sortiert, mehrere Drucke zusammengezählt). Den Inhalt in Moxfield bei einem Deck unter
+„Import“ bzw. „Bulk Edit“ einfügen. Mit `--stdout` wird die Liste nur ausgegeben, mit
+`--output` eine andere Datei gewählt, `--no-proxies` lässt Proxys weg. Es werden keine Daten
+bei Scryfall abgefragt. Details: [specs/textlist.md](specs/textlist.md).
 
 ## Web-Oberfläche (`serve`)
 
@@ -83,7 +95,15 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
 4. Decks und Blacklist liegen im Ordner `data/web/` (in `.gitignore`) und sind damit in jedem
    Browser gleich. Es gibt keine Anmeldung: nur lokal oder im Homelab betreiben, nicht ins
    offene Netz stellen. Die Markdown-Ausgabe von `deck` nutzt die Web-Blacklist nicht.
-5. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen.
+5. „Exportieren“ am Tag (oder „Alle exportieren“) gibt die Karten als Textliste (`1 Sol Ring`)
+   zum Kopieren oder als `.txt` aus, zum Einfügen in Moxfield (Deck → Import/Bulk Edit).
+   Beim Deck zählt die Anzahl im Deck, bei der Sammlung immer 1.
+6. „Sammlung ohne Deck“ (über der Tag-Liste) zeigt dieselbe Tag-Ansicht für Karten, die du
+   besitzt, aber nicht im Deck hast, standardmäßig nur in der Farbidentität des Decks (ohne
+   Basic Lands). Die Sammlung ist der neueste Moxfield-Export in `data/` (wie bei `missing`),
+   oder `--collection <csv>`. Der erste Aufruf nach dem Start fragt alle Namen bei Scryfall ab
+   und dauert bei großen Sammlungen eine Weile, danach geht es schnell.
+7. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen.
 
 Details: [specs/web.md](specs/web.md).
 

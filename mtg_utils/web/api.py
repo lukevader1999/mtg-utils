@@ -2,10 +2,12 @@
 
 import re
 import threading
+import time
 from collections.abc import Callable, Iterable
 from typing import Any
 
 from .. import cards as card_search
+from .. import scryfall
 from ..cards import Card
 from ..collection import config as collection_config
 from ..collection import moxfield
@@ -33,11 +35,14 @@ class CardLookup:
 
     def __call__(self, names: Iterable[str]) -> dict[str, Card]:
         names = list(names)
+        missing = list(dict.fromkeys(n for n in names if match_key(n) not in self._known))
+        for start in range(0, len(missing), scryfall.BATCH_SIZE):
+            if start:
+                time.sleep(scryfall.DELAY_SECONDS)  # Scryfall-Abstand, Sperre währenddessen frei
+            with self._lock:  # andere Anfragen (Decks öffnen) müssen nicht auf alles warten
+                self._known.update(self._fetch(missing[start : start + scryfall.BATCH_SIZE]))
         with self._lock:
-            missing = [n for n in names if match_key(n) not in self._known]
-            if missing:
-                self._known.update(self._fetch(missing))
-            return {k: c for n in names if (k := match_key(n)) in self._known for c in [self._known[k]]}
+            return {k: self._known[k] for n in names if (k := match_key(n)) in self._known}
 
 
 def parse_deck(text: str) -> Collection:
@@ -63,7 +68,12 @@ def build(text: str, index: TagIndex, lookup: Fetch, colors: str | None = None) 
         raise MtgUtilsError("Das Deck enthält keine Karten.")
     if len(deck.counts) > config.MAX_CARDS:
         raise MtgUtilsError(f"Zu viele Karten (höchstens {config.MAX_CARDS}).")
-    found = lookup(deck.names.values())
+    return assemble(deck, lookup(deck.names.values()), index, colors)
+
+
+def assemble(
+    deck: Collection, found: dict[str, Card], index: TagIndex, colors: str | None = None
+) -> dict[str, Any]:
     stats = count_tags(deck, found, index)
 
     cards: list[dict[str, Any]] = []
@@ -85,6 +95,7 @@ def build(text: str, index: TagIndex, lookup: Fetch, colors: str | None = None) 
                 "type_line": card.type_line,
                 "mana_cost": card.mana_cost,
                 "cmc": card.cmc,
+                "edhrec_rank": card.edhrec_rank or None,
                 "images": images if images["normal"] else None,
                 "images_back": back if back["normal"] else None,
             }
@@ -123,3 +134,37 @@ def build(text: str, index: TagIndex, lookup: Fetch, colors: str | None = None) 
         "unknown": stats.unknown,
         "untagged": untagged,
     }
+
+
+def _empty(colors: str, unknown: list[str]) -> dict[str, Any]:
+    return {"total": 0, "tagged": 0, "colors": colors, "cards": [], "tags": [],
+            "unknown": unknown, "untagged": []}
+
+
+def build_candidates(
+    owned: Collection, deck_text: str, index: TagIndex, lookup: Fetch, restrict: bool = True
+) -> dict[str, Any]:
+    """Karten der Sammlung, die nicht im Deck stehen, im selben Format wie `build`.
+
+    Basic Lands zählen nicht. Mit `restrict` bleiben nur Karten in der Farbidentität des Decks.
+    """
+    deck = parse_deck(deck_text)
+    deck_colors = build(deck_text, index, lookup)["colors"]
+    rest = Collection()
+    for key, amount in owned.counts.items():
+        if key not in deck.counts:
+            rest.add(owned.names[key], amount)
+    found = lookup(rest.names.values())
+    keep = Collection()
+    for key, amount in rest.counts.items():
+        card = found.get(key)
+        if card is not None:
+            if card.type_line.startswith("Basic"):
+                continue
+            if restrict and not set(card.color_identity) <= set(deck_colors):
+                continue
+        keep.add(rest.names[key], amount)
+    unknown = sorted(n for k, n in keep.names.items() if k not in found)
+    if not any(k in found for k in keep.counts):
+        return _empty(deck_colors, unknown)
+    return assemble(keep, found, index, deck_colors)

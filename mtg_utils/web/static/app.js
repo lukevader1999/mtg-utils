@@ -9,8 +9,15 @@ const state = {
   kind: "direct", search: "",
   open: [],             // Schlüssel "direct:removal"
   view: "images", mode: "separate", sort: "name",
+  source: "deck",       // "deck" oder "collection" (Sammlung ohne die Karten des Decks)
+  coll: null,           // Antwort für "collection", wird beim ersten Öffnen geladen
+  collRestricted: true, // nur Karten in der Farbidentität des Decks
 };
-const data = () => state.deck?.data;
+// Suche in der eigenen Moxfield-Collection (zeigt auch, in welchem Binder die Karte liegt)
+const moxfieldUrl = (card) => "https://moxfield.com/collection?q=" + encodeURIComponent(card.name.split(" // ")[0]);
+const moxfieldLink = (card, { text = "Moxfield", ...props } = {}) => h("a", { href: moxfieldUrl(card), target: "_blank", rel: "noopener",
+  title: "In meiner Moxfield-Collection suchen", onclick: (e) => e.stopPropagation(), ...props }, text);
+const data = () => (state.source === "collection" ? state.coll : state.deck?.data);
 
 async function call(method, url, body) {
   const res = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -93,7 +100,7 @@ async function loadDeck(id) {
   status("Lädt …");
   try {
     state.deck = await call("GET", `/api/decks/${id}`);
-    state.open = []; state.search = ""; $("#tag-search").value = "";
+    state.open = []; state.search = ""; $("#tag-search").value = ""; state.coll = null;
     status("");
     if (state.deck.error) { status(state.deck.error, true); openLoad(true); }
     else $("#load").hidden = true;
@@ -122,9 +129,10 @@ async function save() {
     if (state.editing) {
       const res = await call("PUT", `/api/decks/${state.deck.id}`, { name, text });
       state.deck = { ...state.deck, ...res, error: undefined };
+      state.coll = null;
     } else {
       state.deck = await call("POST", "/api/decks", { name, text });
-      state.open = [];
+      state.open = []; state.coll = null;
     }
     state.decks = (await call("GET", "/api/decks")).decks;
     $("#load").hidden = true; status("");
@@ -152,6 +160,7 @@ function writeHash() {
   if (state.open.length) p.set("open", state.open.join(","));
   if (state.view !== "images") p.set("view", state.view);
   if (state.mode !== "separate") p.set("mode", state.mode);
+  if (state.source !== "deck") p.set("source", state.source);
   history.replaceState(null, "", "#" + p);
 }
 function readHash() {
@@ -159,17 +168,42 @@ function readHash() {
   state.open = (p.get("open") || "").split(",").filter(Boolean);
   state.view = p.get("view") === "names" ? "names" : "images";
   state.mode = ["and", "or"].includes(p.get("mode")) ? p.get("mode") : "separate";
+  state.source = p.get("source") === "collection" ? "collection" : "deck";
   return p.get("deck");
 }
 
 // ---------- Darstellung ----------
+async function fetchCollection() {
+  if (state.collLoading) return;
+  state.collLoading = true;
+  const id = state.deck.id;
+  status("Sammlung wird geladen (beim ersten Mal kann das etwas dauern) …");
+  try {
+    const res = await call("GET", `/api/decks/${id}/collection${state.collRestricted ? "" : "?all=1"}`);
+    if (state.deck?.id === id) state.coll = res;
+    status("");
+  } catch (e) {
+    state.source = "deck"; status(e.message, true); writeHash();
+  }
+  state.collLoading = false;
+  render();
+}
+
 function render() {
+  $("#app").hidden = !state.deck?.data;
+  if (!state.deck?.data) return;
+  if (state.source === "collection" && !state.coll) { fetchCollection(); return; }
   const d = data();
-  $("#app").hidden = !d;
-  if (!d) return;
   state.open = state.open.filter(tagByKey);
-  if (!$("#status").style.color) status(`${d.total} Karten, ${d.tagged} mit Tags` +
-    (d.unknown.length ? ` · nicht gefunden: ${d.unknown.join(", ")}` : ""));
+  for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === state.source);
+  $("#colors-label").hidden = state.source !== "collection";
+  $("#colors-only").checked = state.collRestricted;
+  if (!$("#status").style.color) {
+    const unknown = d.unknown.length ? ` · nicht gefunden: ${d.unknown.join(", ")}` : "";
+    status(state.source === "collection"
+      ? `${d.total} Karten aus ${state.coll.source}, nicht im Deck${state.collRestricted ? ` (Farbidentität ${d.colors || "farblos"})` : ""}${unknown}`
+      : `${d.total} Karten, ${d.tagged} mit Tags${unknown}`);
+  }
   for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-selected", b.dataset.kind === state.kind);
   for (const b of document.querySelectorAll("#view-seg button")) b.setAttribute("aria-pressed", b.dataset.view === state.view);
   for (const b of document.querySelectorAll("#mode-seg button")) b.setAttribute("aria-pressed", b.dataset.mode === state.mode);
@@ -215,7 +249,10 @@ function toggleTag(k) {
 
 function sorted(items) {
   const cards = data().cards;
-  const by = state.sort === "cmc"
+  const rank = (c) => cards[c.id].edhrec_rank ?? Infinity;  // ohne Rang ans Ende
+  const by = state.sort === "edhrec"
+    ? (a, b) => (rank(a) === rank(b) ? 0 : rank(a) < rank(b) ? -1 : 1) || cards[a.id].name.localeCompare(cards[b.id].name)
+    : state.sort === "cmc"
     ? (a, b) => cards[a.id].cmc - cards[b.id].cmc || cards[a.id].name.localeCompare(cards[b.id].name)
     : (a, b) => cards[a.id].name.localeCompare(cards[b.id].name);
   return [...items].sort(by);
@@ -240,14 +277,33 @@ function renderPanels() {
 
 function panel(title, items, tag) {
   const copies = items.reduce((n, c) => n + data().cards[c.id].copies, 0);
+  const inDeck = tag && state.source === "collection" ? state.deck.data.tags.find((t) => key(t) === key(tag)) : null;
   const el = h("details", { class: "panel", open: true },
     h("summary", {},
       tag ? h("a", { href: tag.search_uri, target: "_blank", rel: "noopener", onclick: (e) => e.stopPropagation(), title: "Bei Scryfall suchen" }, title) : title,
-      h("span", { class: "sub" }, `${copies} Karten`),
+      h("span", { class: "sub" }, `${copies} Karten` + (inDeck !== null ? ` · im Deck: ${inDeck ? inDeck.count : 0}` : "")),
+      h("button", { class: "exp", type: "button", title: "Karten als Textliste für den Moxfield-Import",
+        onclick: (e) => { e.preventDefault(); e.stopPropagation(); exportCards(title, items); } }, "Exportieren"),
       tag && h("button", { class: "x", type: "button", "aria-label": "Schließen", onclick: (e) => { e.preventDefault(); toggleTag(key(tag)); } }, "×")),
     state.view === "images" ? grid(items) : names(items));
   return el;
 }
+
+// ---------- Export als Textliste (Moxfield: Import / Bulk Edit) ----------
+function exportCards(title, items) {
+  const cards = data().cards;
+  // Deck: echte Anzahl. Sammlung: je 1, denn du wählst Kandidaten zum Hinzufügen.
+  const lines = items.map((c) => cards[c.id]).sort((a, b) => a.name.localeCompare(b.name))
+    .map((c) => `${state.source === "collection" ? 1 : c.copies} ${c.name}`);
+  $("#export-title").textContent = `Export: ${title}`;
+  $("#export-info").textContent = `${lines.length} Karten. In Moxfield beim Deck „Import“ bzw. „Bulk Edit“ wählen und einfügen.`;
+  $("#export-text").value = lines.join("\n") + "\n";
+  $("#export-msg").textContent = "";
+  $("#export").showModal();
+  $("#export-text").select();
+}
+
+const allItems = () => data().cards.map((c) => ({ id: c.id, direct: true }));
 
 function indicator(c) { return c.direct ? null : "über Kind-Tag"; }
 
@@ -259,7 +315,8 @@ function grid(items) {
       onclick: () => showDetail(card), onkeydown: (e) => { if (e.key === "Enter") showDetail(card); } },
       card.images ? h("img", { src: card.images.normal, alt: card.name, loading: "lazy" }) : card.name,
       card.copies > 1 && h("span", { class: "copies" }, `×${card.copies}`),
-      indicator(c) && h("span", { class: "ind" }, indicator(c)));
+      indicator(c) && h("span", { class: "ind" }, indicator(c)),
+      moxfieldLink(card, { class: "mox", text: "M" }));
     if (card.images) hoverPreview(el, card);
     return el;
   }));
@@ -271,7 +328,7 @@ function names(items) {
     const card = cards[c.id];
     const li = h("li", { tabindex: 0, onclick: () => showDetail(card), onkeydown: (e) => { if (e.key === "Enter") showDetail(card); } },
       card.copies > 1 ? h("span", { class: "c" }, `${card.copies}× `) : null, card.name,
-      indicator(c) && h("span", { class: "c" }, ` (${indicator(c)})`));
+      indicator(c) && h("span", { class: "c" }, ` (${indicator(c)})`), " ", moxfieldLink(card, { class: "mox-name", text: "↗ Moxfield" }));
     if (card.images) hoverPreview(li, card);
     return li;
   }));
@@ -308,6 +365,8 @@ function showDetail(card) {
   dlg.querySelector("h2").textContent = `${card.name} ${card.mana_cost}`.trim();
   dlg.querySelector(".type").textContent = card.type_line;
   dlg.querySelector("a").href = card.scryfall_uri;
+  const mox = dlg.querySelector("#detail-mox");
+  mox.href = moxfieldUrl(card);
   const mine = data().tags.filter((t) => t.cards.some((c) => c.id === card.id) && t.kind === "direct");
   const chips = dlg.querySelector(".chips");
   chips.replaceChildren(...(mine.length ? mine : []).map((t) => {
@@ -341,6 +400,24 @@ async function init() {
   const applySize = () => document.documentElement.style.setProperty("--card-w", size.value + "px");
   size.oninput = () => { applySize(); try { localStorage.setItem("mtg-utils.size", size.value); } catch {} };
   applySize();
+  for (const b of document.querySelectorAll("#source-seg button")) b.onclick = () => {
+    state.source = b.dataset.source; state.search = ""; $("#tag-search").value = "";
+    $("#status").style.color = ""; status(""); writeHash(); render();
+  };
+  $("#colors-only").onchange = (e) => { state.collRestricted = e.target.checked; state.coll = null; render(); };
+  $("#export-all").onclick = () => exportCards(state.source === "collection" ? "Sammlung ohne Deck" : state.deck.name, allItems());
+  $("#export-close").onclick = () => $("#export").close();
+  $("#export-copy").onclick = async () => {
+    const box = $("#export-text");
+    box.select();
+    try { await navigator.clipboard.writeText(box.value); $("#export-msg").textContent = "Kopiert."; }
+    catch { $("#export-msg").textContent = document.execCommand("copy") ? "Kopiert." : "Bitte mit Strg+C kopieren."; }
+  };
+  $("#export-download").onclick = () => {
+    const name = ($("#export-title").textContent.replace(/^Export: /, "") || "export").replace(/[^\w\-]+/g, "_");
+    const a = h("a", { href: URL.createObjectURL(new Blob([$("#export-text").value], { type: "text/plain" })), download: name + ".txt" });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
   $("#sort").onchange = (e) => { state.sort = e.target.value; render(); };
   $("#close-all").onclick = () => { state.open = []; writeHash(); render(); };
   $("#tag-search").oninput = (e) => { state.search = e.target.value; renderTags(); };

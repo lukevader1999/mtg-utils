@@ -13,6 +13,7 @@ from mtg_utils.tags.index import TagIndex
 from mtg_utils.web import api, config
 from mtg_utils.web.app import App
 from mtg_utils.web.server import WebServer
+from mtg_utils.web.source import CollectionSource
 from mtg_utils.web.store import Store
 
 SAMPLE = Path(__file__).parent / "fixtures" / "oracle_tags_sample.jsonl"
@@ -98,8 +99,10 @@ def test_card_lookup_caches():
 
 def test_card_images():
     single = _card({"name": "A", "type_line": "T", "scryfall_uri": "https://x/y", "oracle_id": "o",
-                    "image_uris": {"small": "s", "normal": "n"}, "mana_cost": "{1}", "cmc": 1})
+                    "image_uris": {"small": "s", "normal": "n"}, "mana_cost": "{1}", "cmc": 1,
+                    "edhrec_rank": 42})
     assert (single.image_normal, single.image_back_normal, single.cmc) == ("n", "", 1.0)
+    assert single.edhrec_rank == 42
     double = _card({"name": "A // B", "scryfall_uri": "https://x/y", "card_faces": [
         {"type_line": "T", "oracle_id": "o", "mana_cost": "{2}", "image_uris": {"small": "s1", "normal": "n1"}},
         {"type_line": "U", "image_uris": {"small": "s2", "normal": "n2"}}]})
@@ -208,6 +211,88 @@ def test_app_routes(app):
     assert app.handle("GET", "/api/nope")[0] == 404
     assert app.handle("DELETE", "/api/blacklist")[0] == 405
     assert app.handle("PATCH", "/api/decks")[0] == 405
+
+
+COLLECTION_CSV = (
+    '"Count","Name","Proxy"\n"1","Wrath","False"\n"2","Pyroclasm","False"\n'
+    '"4","Plains","False"\n"1","Sol Ring","False"\n'
+)
+
+
+def fetch_with_extras(names):
+    out = fake_fetch(names)
+    out[match_key("Plains")] = Card("Plains", "Basic Land — Plains", "u", OIDS["Plains"])
+    if "Sol Ring" in names:
+        out[match_key("Sol Ring")] = Card("Sol Ring", "Artifact", "u", A)
+    return out
+
+
+def collection_source(tmp_path):
+    folder = tmp_path / "csv"
+    folder.mkdir()
+    (folder / "old.csv").write_text('"Count","Name"\n"1","X"\n', encoding="utf-8")
+    (folder / "new.csv").write_text(COLLECTION_CSV, encoding="utf-8")
+    import os
+    os.utime(folder / "old.csv", (1, 1))
+    return CollectionSource(folder=folder)
+
+
+def test_collection_source_newest_and_missing(tmp_path):
+    source = collection_source(tmp_path)
+    name, collection = source()
+    assert name == "new.csv" and collection.amount("Sol Ring") == 1
+    with pytest.raises(MtgUtilsError, match="Keine Sammlung"):
+        CollectionSource(folder=tmp_path / "leer")()
+
+
+def test_build_candidates(index, tmp_path):
+    _, owned = collection_source(tmp_path)()
+    data = api.build_candidates(owned, "1 Wrath", index, fetch_with_extras)
+    names = sorted(c["name"] for c in data["cards"])
+    assert names == ["Pyroclasm", "Sol Ring"]  # Wrath im Deck, Basic Land ausgeschlossen
+    assert {c["name"]: c["copies"] for c in data["cards"]}["Pyroclasm"] == 2
+
+
+def test_build_candidates_color_restriction(index, tmp_path):
+    _, owned = collection_source(tmp_path)()
+
+    def fetch(names):
+        out = fetch_with_extras(names)
+        out[match_key("Wrath")] = Card("Wrath", "Sorcery", "u", A, "W")
+        out[match_key("Pyroclasm")] = Card("Pyroclasm", "Sorcery", "u", B, "R")
+        out[match_key("Sol Ring")] = Card("Sol Ring", "Artifact", "u", A, "")
+        return out
+
+    only = api.build_candidates(owned, "1 Wrath", index, fetch)
+    assert [c["name"] for c in only["cards"]] == ["Sol Ring"] and only["colors"] == "W"
+    every = api.build_candidates(owned, "1 Wrath", index, fetch, restrict=False)
+    assert sorted(c["name"] for c in every["cards"]) == ["Pyroclasm", "Sol Ring"]
+
+
+def test_build_candidates_empty(index, tmp_path):
+    _, owned = collection_source(tmp_path)()
+    data = api.build_candidates(owned, "1 Wrath\n1 Pyroclasm\n1 Sol Ring", index, fetch_with_extras)
+    assert data["total"] == 0 and data["cards"] == [] and data["tags"] == []
+
+
+def test_app_collection_route(index, store, tmp_path):
+    app = App(index, fetch_with_extras, store, collection_source(tmp_path))
+    deck_id = app.handle("POST", "/api/decks", {"text": "1 Wrath"})[1]["id"]
+    status, body = app.handle("GET", f"/api/decks/{deck_id}/collection")
+    assert status == 200 and body["source"] == "new.csv" and body["restricted"]
+    assert {c["name"] for c in body["cards"]} == {"Pyroclasm", "Sol Ring"}
+    status, body = app.handle("GET", f"/api/decks/{deck_id}/collection?all=1")
+    assert status == 200 and not body["restricted"]
+    assert app.handle("GET", "/api/decks/000000000000/collection")[0] == 404
+
+
+def test_app_collection_missing(index, store, tmp_path):
+    app = App(index, fetch_with_extras, store)
+    deck_id = app.handle("POST", "/api/decks", {"text": "1 Wrath"})[1]["id"]
+    assert app.handle("GET", f"/api/decks/{deck_id}/collection")[0] == 400
+    app = App(index, fetch_with_extras, store, CollectionSource(folder=tmp_path / "leer"))
+    status, body = app.handle("GET", f"/api/decks/{deck_id}/collection")
+    assert status == 400 and "Keine Sammlung" in body["error"]
 
 
 @pytest.fixture
