@@ -20,8 +20,10 @@ dev = ["pytest>=8"]
 packages = [
     "mtg_utils",
     "mtg_utils.collection",
+    "mtg_utils.deck",
     "mtg_utils.missing",
     "mtg_utils.prices",
+    "mtg_utils.tags",
     "mtg_utils.wants",
 ]
 

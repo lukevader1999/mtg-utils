@@ -117,8 +117,7 @@ etwa unter Tabellen aus früheren Versionen, werden entfernt.
 
 ## 8. Module
     mtg_utils/prices/
-      config.py       URLs, Spaltennamen, Texte, Cache-Einstellungen
-      downloader.py   Download und Cache
+      config.py       URLs, Spaltennamen, Texte
       catalog.py      JSON laden, Index Name -> Produkt-IDs
       pricing.py      Preisermittlung und Formatierung
       table.py        Preise in Tabellen eintragen
@@ -127,7 +126,7 @@ etwa unter Tabellen aus früheren Versionen, werden entfernt.
 `pricing.py` und `table.py` arbeiten ohne Netzwerkzugriff.
 
 ## 9. Cache und Fehlerbehandlung
-- Downloads im Ordner `.cache/` des Projekts ablegen (in `.gitignore`), 24 Stunden gültig.
+- Download und Cache über das gemeinsame `mtg_utils/cache.py`. Downloads im Ordner `.cache/` des Projekts ablegen (in `.gitignore`), 24 Stunden gültig.
   Der Pfad hängt nicht vom Arbeitsverzeichnis ab.
 - Bei Downloadfehler, ungültigem JSON oder unerwarteter Struktur:
   verständliche Meldung, Exit-Code != 0, Notiz bleibt unverändert.

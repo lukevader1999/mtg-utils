@@ -15,12 +15,24 @@ class Card:
     name: str
     type_line: str
     url: str
+    oracle_id: str = ""
+    color_identity: str = ""
+    """Farbidentität als Buchstaben, z. B. `RG`; leer bei farblos."""
 
 
 def _card(data: Any) -> Card:
     try:
         type_line = data.get("type_line") or data["card_faces"][0]["type_line"]
-        return Card(data["name"], type_line, scryfall.clean_url(data["scryfall_uri"]))
+        faces = data.get("card_faces") or [{}]
+        oracle_id = data.get("oracle_id") or faces[0].get("oracle_id") or ""
+        identity = "".join(c for c in "WUBRG" if c in (data.get("color_identity") or []))
+        return Card(
+            data["name"],
+            type_line,
+            scryfall.clean_url(data["scryfall_uri"]),
+            oracle_id,
+            identity,
+        )
     except (KeyError, IndexError, TypeError, AttributeError):
         raise MtgUtilsError("Scryfall: unerwartete Antwort.") from None
 

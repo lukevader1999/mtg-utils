@@ -2,9 +2,8 @@ import os
 
 import pytest
 
-from mtg_utils import cards, cli
+from mtg_utils import cache, cards, cli
 from mtg_utils.errors import MtgUtilsError
-from mtg_utils.prices import downloader
 from mtg_utils.prices.catalog import parse_catalog
 
 NOTE = "| Name |\r\n|---|\r\n| Sol Ring |\r\n"
@@ -44,9 +43,9 @@ def test_download_error_leaves_note_unchanged(note, monkeypatch, capsys):
 
 @pytest.mark.parametrize("content", [b"kein json", b'{"products": 1}'])
 def test_invalid_download_is_not_cached(tmp_path, monkeypatch, content):
-    monkeypatch.setattr(downloader, "_download", lambda url, t: t.write_bytes(content))
+    monkeypatch.setattr(cache, "_download", lambda url, t: t.write_bytes(content))
     with pytest.raises(MtgUtilsError):
-        downloader.load("u", "c.json", parse_catalog, cache_dir=tmp_path)
+        cache.load("u", "c.json", parse_catalog, cache_dir=tmp_path)
     assert os.listdir(tmp_path) == []
 
 

@@ -10,10 +10,13 @@ class Collection:
     """Anzahl je Karte, nach `match_key`. Edition, Sprache und Foil zählen nicht."""
 
     counts: dict[str, int] = field(default_factory=dict)
+    names: dict[str, str] = field(default_factory=dict)
+    """Name wie in der Quelle je `match_key`, der erste gewinnt."""
 
     def add(self, name: str, amount: int) -> None:
         key = match_key(name)
         self.counts[key] = self.counts.get(key, 0) + amount
+        self.names.setdefault(key, name)
 
     def amount(self, name: str) -> int:
         return self.counts.get(match_key(name), 0)

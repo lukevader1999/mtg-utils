@@ -5,11 +5,14 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from . import cache, files, links
 from . import cards as card_search
-from . import files, links
 from .collection import config as collection_config
 from .collection import moxfield
 from .collection.models import Collection
+from .deck import config as deck_config
+from .deck import count as deck_count
+from .deck import note as deck_note
 from .errors import MtgUtilsError
 from .markdown import frontmatter_value
 from .names import match_key
@@ -18,24 +21,25 @@ from .missing import config as missing_config
 from .missing import note as missing_note
 from .missing import search as missing_search
 from .prices import config as prices_config
-from .prices import downloader, pricing, table
+from .prices import pricing, table
 from .prices.catalog import Catalog, parse_catalog, parse_price_guide
 from .prices.models import PriceGuide
 from .prices.models import Stats as PriceStats
+from .tags import bulk as tags_bulk
 from .wants import config as wants_config
 from .wants import note as wants_note
 from .wants import parser as wants_parser
 
 
 def load_catalog(refresh: bool) -> Catalog:
-    return downloader.load(
+    return cache.load(
         prices_config.CATALOG_URL, prices_config.CATALOG_FILE, parse_catalog, refresh
     )
 
 
 def load_data(refresh: bool) -> tuple[Catalog, PriceGuide]:
     catalog = load_catalog(refresh)
-    guide = downloader.load(
+    guide = cache.load(
         prices_config.PRICE_GUIDE_URL,
         prices_config.PRICE_GUIDE_FILE,
         parse_price_guide,
@@ -243,6 +247,53 @@ def run_missing(args: argparse.Namespace) -> None:
         print(total)
 
 
+def _deck_file(option: Path | None, note: Path, text: str) -> Path:
+    """`--deck`, sonst der Pfad aus dem Frontmatter (relativ zur Notiz)."""
+    if option:
+        return option
+    value = frontmatter_value(text, deck_config.DECK_PROPERTY)
+    if not value:
+        raise MtgUtilsError(
+            f"Keine Deck-Datei. --deck angeben oder im Frontmatter "
+            f"'{deck_config.DECK_PROPERTY}: <Pfad>' eintragen."
+        )
+    return note.parent / Path(value).expanduser()
+
+
+def run_deck(args: argparse.Namespace) -> None:
+    if args.top < 1:
+        raise MtgUtilsError("--top muss mindestens 1 sein.")
+    path = args.note.resolve()
+    original, text = files.read_text(path) if path.exists() else (None, "")
+    _, csv_text = files.read_text(_deck_file(args.deck, path, text), "Deck")
+    deck = moxfield.parse(csv_text, include_proxies=True)
+    if not deck.counts:
+        raise MtgUtilsError("Das Deck enthält keine Karten.")
+    cards = card_search.fetch(deck.names.values())
+    exclude = [] if args.no_blacklist else list(deck_config.DEFAULT_BLACKLIST)
+    exclude += [p.strip() for p in args.exclude.split(",") if p.strip()]
+    index = tags_bulk.load_index(args.refresh)
+    wanted = []
+    requested = [s.strip() for s in args.tag.split(",") if s.strip()]
+    # In der Notiz markierte Tags (Spalte `Anzeigen`); veraltete Slugs fallen weg.
+    for slug in [*requested, *deck_note.marked_slugs(text)]:
+        tag = index.tag_by_slug(slug)
+        if tag is None and slug in requested:
+            raise MtgUtilsError(f"Unbekannter Tag: {slug}")
+        if tag is not None and tag not in wanted:
+            wanted.append(tag)
+    stats = deck_count.count_tags(deck, cards, index, exclude, wanted)
+    if args.colors is not None:
+        stats.colors = "".join(c for c in "WUBRG" if c in args.colors.upper())
+    new = deck_note.update(text, stats, args.top)
+    _apply(path, original, text, new, args.dry_run)
+    print(f"Deck: {stats.total} Karten, {stats.tagged} mit Tags")
+    if stats.unknown:
+        print(f"Nicht gefunden: {', '.join(stats.unknown)}")
+    if stats.untagged:
+        print(f"Ohne Tags: {', '.join(stats.untagged)}")
+
+
 def _arguments() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument(
@@ -250,7 +301,7 @@ def _arguments() -> argparse.ArgumentParser:
     )
     price_data = argparse.ArgumentParser(add_help=False)
     price_data.add_argument(
-        "--refresh", action="store_true", help="Preisdaten neu laden, Cache ignorieren"
+        "--refresh", action="store_true", help="Daten neu laden, Cache ignorieren"
     )
     parser = argparse.ArgumentParser(
         prog="mtg_utils", description="Werkzeuge rund um Magic: The Gathering."
@@ -325,6 +376,45 @@ def _arguments() -> argparse.ArgumentParser:
         help="Wants-Liste aus den markierten Zeilen schreiben, Notiz bleibt unverändert",
     )
     missing.set_defaults(run=run_missing)
+
+    deck = commands.add_parser(
+        "deck",
+        parents=[common, price_data],
+        help="Häufigste Funktions-Tags eines Decks (Moxfield-CSV) in eine Notiz schreiben",
+    )
+    deck.add_argument("note", type=Path, help="Pfad zur Markdown-Notiz")
+    deck.add_argument(
+        "--deck",
+        type=Path,
+        help=f"Moxfield-CSV des Decks, sonst Frontmatter '{deck_config.DECK_PROPERTY}'",
+    )
+    deck.add_argument(
+        "--top",
+        type=int,
+        default=deck_config.DEFAULT_TOP,
+        help="Zeilen je Tabelle (Standard: %(default)s)",
+    )
+    deck.add_argument(
+        "--exclude",
+        default="",
+        help="Weitere Tags ausblenden, kommagetrennt, Muster mit * erlaubt (z. B. 'typal-*')",
+    )
+    deck.add_argument(
+        "--no-blacklist",
+        action="store_true",
+        help="Standard-Blacklist unbrauchbarer Tags nicht anwenden",
+    )
+    deck.add_argument(
+        "--tag",
+        default="",
+        help="Karten dieser Tags (auch Oberkategorien) auflisten, kommagetrennt, z. B. 'removal,ramp'",
+    )
+    deck.add_argument(
+        "--colors",
+        help="Farbidentität für die Links, z. B. 'rg' (leer = farblos); "
+        "Standard: Vereinigung der Farbidentitäten aller Deckkarten",
+    )
+    deck.set_defaults(run=run_deck)
     return parser
 
 

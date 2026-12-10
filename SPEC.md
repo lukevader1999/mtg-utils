@@ -11,6 +11,7 @@ Utilities gilt. Die fachlichen Regeln stehen je Utility in einer eigenen Datei.
 | `links`  | Kartennamen mit Scryfall verlinken | [specs/links.md](specs/links.md) | umgesetzt |
 | `wants`  | Cardmarket-Wishlist in eine Notiz übernehmen | [specs/wants.md](specs/wants.md)   | umgesetzt |
 | `missing` | Fehlende Rares/Mythics eines Sets aus der Moxfield-Sammlung | [specs/missing.md](specs/missing.md) | umgesetzt |
+| `deck` | Häufigste Funktions-Tags eines Decks (Moxfield-CSV) | [specs/deck.md](specs/deck.md) | umgesetzt |
 
 ## 2. Aufruf
     python -m mtg_utils <unterbefehl> <argumente> [optionen]
@@ -75,9 +76,12 @@ Anforderungen:
       cards.py        Karten nach Namen bei Scryfall suchen
       links.py        Kartennamen in Notizen verlinken
       scryfall.py     gemeinsamer Scryfall-Zugang (Anfrage, Fehler, URL-Bereinigung)
+      cache.py        gemeinsamer Download mit Cache (`.cache/`, 24 h)
       collection/     Sammlung: neutrales Modell, Adapter je Quelle (Moxfield)
       missing/        fehlende Karten eines Sets, mit eigener config.py
+      deck/           Tag-Auswertung eines Decks, mit eigener config.py
       prices/         Preise, mit eigener config.py
+      tags/           Funktions-Tags: Bulk-Datei, Index oracle_id -> Tags (specs/tags.md)
       wants/          Wishlist-Import, mit eigener config.py
     specs/            eine Spec je Utility
     tests/
@@ -86,7 +90,7 @@ Anforderungen:
 
 - Die Fachlogik arbeitet auf Daten und Text, ohne `argparse`, `print` oder
   Netzwerkzugriff. Kommandozeile, Dateizugriff und Download sind dünne Schichten darum.
-- Utilities importieren nur Gemeinsames (`names`, `cards`, `scryfall`, `markdown`, `collection`), nicht einander.
+- Utilities importieren nur Gemeinsames (`names`, `cards`, `scryfall`, `markdown`, `collection`, `cache`, `tags`), nicht einander.
 - Quellen (Adapter) und Auswertung sind getrennt: `collection/` liefert ein neutrales Modell, `missing/` kennt nur dieses.
 - Spaltennamen, Texte, Reihenfolgen und URLs stehen in der `config.py` des Utilities.
 - Konfigurationsdateien oder weitere Ausgabeformate werden erst gebaut, wenn sie

@@ -43,9 +43,23 @@ Windows (unter macOS `.venv/bin/python`):
     .venv\Scripts\python -m mtg_utils links <notiz.md> [--dry-run] [--refresh]
     .venv\Scripts\python -m mtg_utils wants <notiz.md> [--page <wishlist.html>] [--no-prices] [--refresh] [--dry-run]
     .venv\Scripts\python -m mtg_utils missing <notiz.md> [--set <code>] [--collection <csv>] [--rarity rare,mythic] [--no-prices] [--export] [--refresh] [--dry-run]
+    .venv\Scripts\python -m mtg_utils deck <notiz.md> [--deck <csv>] [--top 25] [--tag <tags>] [--colors <wubrg>] [--exclude <tags>] [--no-blacklist] [--refresh] [--dry-run]
 
 - `--dry-run` zeigt die Änderungen als Diff und schreibt nichts.
-- `--refresh` lädt die Preisdaten neu, sonst gilt der Cache in `.cache/` 24 Stunden.
+- `--refresh` lädt die Preis- bzw. Tag-Daten neu, sonst gilt der Cache in `.cache/` 24 Stunden.
+
+## Häufigste Tags eines Decks (`deck`)
+
+1. Das Deck in Moxfield als CSV exportieren. Den Pfad per `--deck <csv>` angeben oder im
+   Frontmatter der Notiz `deck-file: <Pfad>` eintragen (relativ zur Notiz).
+2. `deck <notiz.md>` schreibt eine Statuszeile und zwei Tabellen (direkte Tags und
+   Oberkategorien) mit Anzahl und Anteil. Erneutes Ausführen ersetzt nur diese Abschnitte.
+   Namens- und Reihen-Tags wie `cycle-*` oder `card-names` blendet eine Standard-Blacklist aus
+   (`deck/config.py`), mit `--exclude` ergänzbar, mit `--no-blacklist` aus.
+   Die Tag-Links filtern auf die Farbidentität des Decks (`--colors` überschreibt).
+   Um die Karten eines Tags zu sehen, in der Tabelle in der Spalte `Anzeigen` ein `x` setzen
+   und `deck` erneut ausführen (auch `--tag removal,ramp` geht). Die Markierung bleibt erhalten.
+   An Scryfall gehen nur Kartennamen. Die Tag-Daten stehen 24 Stunden im Cache.
 
 ## Fehlende Karten eines Sets (`missing`)
 
@@ -125,6 +139,7 @@ automatisch mit (abschaltbar mit `--no-links`). Die Regeln stehen in
        mtg-utils links "{{file_path:absolute}}"
        mtg-utils wants "{{file_path:absolute}}"
        mtg-utils missing "{{file_path:absolute}}"
+       mtg-utils deck "{{file_path:absolute}}"
 
    macOS (ungetestet):
 
@@ -132,6 +147,7 @@ automatisch mit (abschaltbar mit `--no-links`). Die Regeln stehen in
        mtg-utils links {{file_path:absolute}}
        mtg-utils wants {{file_path:absolute}}
        mtg-utils missing {{file_path:absolute}}
+       mtg-utils deck {{file_path:absolute}}
 
 3. Die Ausgabe als Benachrichtigung anzeigen lassen und bei Bedarf einen Hotkey vergeben.
 4. Mit einer Testnotiz prüfen, deren Pfad Leerzeichen und Umlaute enthält, am besten
