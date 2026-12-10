@@ -9,7 +9,8 @@ const state = {
   kind: "direct", search: "",
   open: [],             // Schlüssel "direct:removal"
   view: "images", mode: "separate", sort: "name",
-  source: "deck",       // "deck" oder "collection" (Sammlung ohne die Karten des Decks)
+  source: "deck",       // "deck", "overview" (Zusammensetzung) oder "collection" (Sammlung ohne Deck)
+  openCats: new Set(),  // aufgeklappte Kategorien der Übersicht
   coll: null,           // Antwort für "collection", wird beim ersten Öffnen geladen
   collRestricted: true, // nur Karten in der Farbidentität des Decks
 };
@@ -168,7 +169,7 @@ function readHash() {
   state.open = (p.get("open") || "").split(",").filter(Boolean);
   state.view = p.get("view") === "names" ? "names" : "images";
   state.mode = ["and", "or"].includes(p.get("mode")) ? p.get("mode") : "separate";
-  state.source = p.get("source") === "collection" ? "collection" : "deck";
+  state.source = ["collection", "overview"].includes(p.get("source")) ? p.get("source") : "deck";
   return p.get("deck");
 }
 
@@ -190,7 +191,7 @@ async function fetchCollection() {
 }
 
 function render() {
-  $("#app").hidden = !state.deck?.data;
+  $("#app").hidden = $("#sourcebar").hidden = !state.deck?.data;
   if (!state.deck?.data) return;
   if (state.source === "collection" && !state.coll) { fetchCollection(); return; }
   const d = data();
@@ -208,8 +209,117 @@ function render() {
   for (const b of document.querySelectorAll("#view-seg button")) b.setAttribute("aria-pressed", b.dataset.view === state.view);
   for (const b of document.querySelectorAll("#mode-seg button")) b.setAttribute("aria-pressed", b.dataset.mode === state.mode);
   $("#sort").value = state.sort;
+  const overview = state.source === "overview";
+  $("#app").classList.toggle("overview", overview);
+  $("aside").hidden = $("#cards").hidden = overview;
+  $("#overview").hidden = !overview;
+  if (overview) { renderOverview(); return; }
   renderTags();
   renderPanels();
+}
+
+// ---------- Übersicht: Kategorien, Typen, Manakurve ----------
+const wordRe = (word) => new RegExp("\\b" + word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i");
+const faces = (card) => card.type_line.split(" // ").map((f) => f.split(" — ")[0]);
+
+function categoryItems(cat) {
+  const d = data(), slugs = new Set(cat.tags || []), ids = new Set();
+  for (const t of d.tags) if (slugs.has(t.slug)) for (const c of t.cards) ids.add(c.id);
+  if (cat.type) {
+    const re = wordRe(cat.type);
+    for (const c of d.cards) if (faces(c).some((f) => re.test(f))) ids.add(c.id);
+  }
+  return [...ids].map((id) => ({ id, direct: true }));
+}
+
+function light(n, cat) {
+  if (cat.min == null && cat.max == null) return null;
+  const lo = cat.min ?? 0, hi = cat.max ?? Infinity;
+  const away = n < lo ? lo - n : n > hi ? n - hi : 0;
+  return away === 0 ? "ok" : away <= 2 ? "warn" : "bad";
+}
+const LIGHT_TEXT = { ok: "im Zielbereich", warn: "knapp daneben", bad: "weit vom Zielbereich" };
+const rangeText = (c) => (c.min == null && c.max == null ? "" : `Ziel ${c.min ?? 0}–${c.max ?? "∞"}`);
+
+function categoryRow(cat) {
+  const cards = data().cards;
+  const items = categoryItems(cat);
+  const n = items.reduce((sum, c) => sum + cards[c.id].copies, 0);
+  const status = light(n, cat);
+  const scale = Math.max(n, cat.max ?? 0, cat.min ?? 0, 1) * 1.15;
+  const track = h("div", { class: "track" },
+    status && h("div", { class: "band", style: `left:${(cat.min ?? 0) / scale * 100}%;width:${(((cat.max ?? scale) - (cat.min ?? 0)) / scale) * 100}%` }),
+    h("div", { class: "fill", style: `width:${n / scale * 100}%` }));
+  const el = h("details", { class: "cat", open: state.openCats.has(cat.name) },
+    h("summary", {}, h("span", {}, cat.name), track, h("span", { class: "n" }, n),
+      h("span", { class: "range" }, rangeText(cat)),
+      h("span", { class: "light " + (status || ""), role: "img", "aria-label": status ? LIGHT_TEXT[status] : "kein Zielbereich", title: status ? LIGHT_TEXT[status] : "kein Zielbereich" })));
+  el.addEventListener("toggle", () => {
+    if (el.open) { state.openCats.add(cat.name); if (!el.querySelector(".grid,.names")) el.append(state.view === "images" ? grid(items) : names(items)); }
+    else state.openCats.delete(cat.name);
+  });
+  if (el.open) el.append(state.view === "images" ? grid(items) : names(items));
+  return el;
+}
+
+function primaryType(card) {
+  const front = faces(card)[0];
+  for (const t of ["Land", "Creature", "Planeswalker", "Battle", "Instant", "Sorcery", "Artifact", "Enchantment"])
+    if (wordRe(t).test(front)) return t;
+  return "Sonstige";
+}
+const TYPE_NAMES = { Land: "Länder", Creature: "Kreaturen", Planeswalker: "Planeswalker", Battle: "Schlachten", Instant: "Instants", Sorcery: "Sorceries", Artifact: "Artefakte", Enchantment: "Verzauberungen", Sonstige: "Sonstige" };
+
+function renderOverview() {
+  const d = data();
+  $("#ov-total").textContent = `${d.total} Karten` + (d.total !== 100 ? " (Commander: 100)" : "");
+  $("#ov-cats").replaceChildren(...state.deck.categories.map(categoryRow));
+  const byType = {};
+  const curve = Array(8).fill(0);
+  let spells = 0, cmcSum = 0;
+  for (const c of d.cards) {
+    const t = primaryType(c);
+    byType[t] = (byType[t] || 0) + c.copies;
+    if (t !== "Land") { curve[Math.min(7, Math.floor(c.cmc))] += c.copies; spells += c.copies; cmcSum += c.cmc * c.copies; }
+  }
+  const types = Object.entries(byType).sort((a, b) => b[1] - a[1]);
+  const top = types[0]?.[1] || 1;
+  $("#ov-types").replaceChildren(...types.map(([t, n]) => h("div", { class: "hbar" },
+    h("span", {}, TYPE_NAMES[t]), h("div", { class: "track" }, h("div", { class: "fill", style: `width:${n / top * 100}%` })),
+    h("span", { class: "n" }, `${n} · ${percent(n / d.total)}`))));
+  const most = Math.max(...curve, 1);
+  $("#ov-avg").textContent = spells ? `· Ø ${(cmcSum / spells).toFixed(2)} (ohne Länder)` : "";
+  $("#ov-curve").replaceChildren(h("div", { class: "curve" }, curve.map((n, i) =>
+    h("div", { title: `${n} Karten` }, n, h("i", { style: `height:${n / most * 140}px` }), h("span", {}, i === 7 ? "7+" : i)))));
+}
+
+// ---------- Kategorien anpassen (je Deck, auf dem Server gespeichert) ----------
+function catEditRow(c = { name: "", tags: [], type: "", min: null, max: null }) {
+  const input = (v, props = {}) => h("input", { value: v ?? "", ...props });
+  return h("tr", {},
+    h("td", {}, input(c.name, { "aria-label": "Name" })), h("td", {}, input((c.tags || []).join(", "), { "aria-label": "Tags" })),
+    h("td", {}, input(c.type, { "aria-label": "Typ" })), h("td", {}, input(c.min, { type: "number", min: 0, "aria-label": "Min" })),
+    h("td", {}, input(c.max, { type: "number", min: 0, "aria-label": "Max" })),
+    h("td", {}, h("button", { type: "button", "aria-label": "Zeile löschen", onclick: (e) => e.target.closest("tr").remove() }, "×")));
+}
+function openCategories() {
+  $("#cat-table tbody").replaceChildren(...state.deck.categories.map(catEditRow));
+  $("#cat-info").textContent = state.deck.customized ? "Angepasst für dieses Deck." : "Standard.";
+  $("#categories").showModal();
+}
+async function putCategories(value) {
+  try {
+    const res = await call("PUT", `/api/decks/${state.deck.id}`, { categories: value });
+    state.deck.categories = res.categories; state.deck.customized = res.customized;
+    $("#categories").close(); render();
+  } catch (e) { $("#cat-info").textContent = e.message; }
+}
+function saveCategories() {
+  const num = (v) => (v.trim() === "" ? null : Number(v));
+  putCategories([...document.querySelectorAll("#cat-table tbody tr")].map((tr) => {
+    const [name, tags, type, min, max] = [...tr.querySelectorAll("input")].map((i) => i.value);
+    return { name, tags: tags.split(",").map((t) => t.trim()).filter(Boolean), type, min: num(min), max: num(max) };
+  }));
 }
 
 function renderTags() {
@@ -348,7 +458,9 @@ function hoverPreview(el, card) {
   el.addEventListener("mouseleave", () => { box.hidden = true; });
 }
 
-function showDetail(card) {
+// Karte im Dialog. `ctx`: {ds, where} für Karten aus dem Deck / der Sammlung (Tags anklickbar),
+// {external: {direct, inherited}} für beliebige Karten von Scryfall (Tags verlinken dorthin).
+function showDetail(card, ctx = { ds: data(), where: state.source === "collection" ? "collection" : "deck" }) {
   $("#preview").hidden = true;
   const dlg = $("#detail");
   let back = false;
@@ -365,17 +477,66 @@ function showDetail(card) {
   dlg.querySelector("h2").textContent = `${card.name} ${card.mana_cost}`.trim();
   dlg.querySelector(".type").textContent = card.type_line;
   dlg.querySelector("a").href = card.scryfall_uri;
-  const mox = dlg.querySelector("#detail-mox");
-  mox.href = moxfieldUrl(card);
-  const mine = data().tags.filter((t) => t.cards.some((c) => c.id === card.id) && t.kind === "direct");
-  const chips = dlg.querySelector(".chips");
-  chips.replaceChildren(...(mine.length ? mine : []).map((t) => {
-    const k = key(t);
-    return h("button", { class: "chip", type: "button", "aria-pressed": state.open.includes(k),
-      onclick: () => { if (!state.open.includes(k)) toggleTag(k); state.kind = t.kind; dlg.close(); render(); } }, t.label);
-  }));
-  if (!mine.length) chips.textContent = "Keine Tags.";
+  $("#detail-mox").href = moxfieldUrl(card);
+
+  const groups = ctx.external
+    ? { direct: ctx.external.direct, inherited: ctx.external.inherited }
+    : Object.fromEntries(["direct", "inherited"].map((kind) => [kind,
+        ctx.ds.tags.filter((t) => t.kind === kind && t.cards.some((c) => c.id === card.id)).map((t) => ({ slug: t.slug, label: t.label }))]));
+  const chip = (kind, t) => ctx.external
+    ? h("a", { class: "chip", href: `https://scryfall.com/search?order=edhrec&q=otag%3A${encodeURIComponent(t.slug)}`, target: "_blank", rel: "noopener", title: "Bei Scryfall suchen" }, t.label)
+    : h("button", { class: "chip", type: "button", "aria-pressed": state.open.includes(`${kind}:${t.slug}`),
+        onclick: () => {
+          state.source = ctx.where; state.kind = kind; state.search = ""; $("#tag-search").value = "";
+          const k = `${kind}:${t.slug}`;
+          if (!state.open.includes(k)) state.open.push(k);
+          $("#status").style.color = ""; status(""); dlg.close(); writeHash(); render();
+        } }, t.label);
+  const box = $("#detail-tags");
+  box.replaceChildren();
+  for (const [kind, title] of [["direct", "Tags"], ["inherited", "Oberkategorien"]]) {
+    const list = groups[kind];
+    const shown = list.filter((t) => !hiddenBy(t.slug)), hidden = list.filter((t) => hiddenBy(t.slug));
+    box.append(h("h3", {}, title),
+      shown.length ? h("div", { class: "chips" }, shown.map((t) => chip(kind, t))) : h("span", { class: "muted" }, "Keine."),
+      hidden.length ? h("details", {}, h("summary", {}, `Ausgeblendet (${hidden.length})`), h("div", { class: "chips" }, hidden.map((t) => chip(kind, t)))) : null);
+  }
   dlg.showModal();
+}
+
+// ---------- Kartensuche: erst Deck und Sammlung, sonst bei Scryfall ----------
+const fold = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+function localMatches(q) {
+  const n = fold(q), out = [];
+  for (const [ds, where, label] of [[state.deck?.data, "deck", "Deck"], [state.coll, "collection", "Sammlung"]])
+    for (const card of ds?.cards ?? []) if (fold(card.name).includes(n)) out.push({ card, ds, where, label });
+  const rank = (m) => (fold(m.card.name).startsWith(n) ? 0 : 1);
+  return out.sort((a, b) => rank(a) - rank(b) || a.card.name.localeCompare(b.card.name)).slice(0, 8);
+}
+
+function closeResults() { $("#card-results").hidden = true; }
+
+function renderResults() {
+  const q = $("#card-search").value.trim();
+  const list = $("#card-results");
+  if (!q) { closeResults(); return; }
+  const item = (label, hint, onclick) => h("li", {}, h("button", { type: "button", onclick: () => { closeResults(); onclick(); } },
+    h("span", {}, label), h("span", { class: "muted" }, hint)));
+  list.replaceChildren(
+    ...localMatches(q).map((m) => item(m.card.name, m.label, () => showDetail(m.card, { ds: m.ds, where: m.where }))),
+    item(`Bei Scryfall suchen: „${q}“`, "beliebige Karte", () => scryfallCard(q)));
+  list.hidden = false;
+}
+
+async function scryfallCard(q) {
+  try {
+    const res = await call("GET", `/api/card?name=${encodeURIComponent(q)}`);
+    showDetail(res, { external: res });
+  } catch (e) {
+    const list = $("#card-results");
+    list.replaceChildren(h("li", { class: "err" }, e.message)); list.hidden = false;
+  }
 }
 
 // ---------- Start ----------
@@ -400,6 +561,26 @@ async function init() {
   const applySize = () => document.documentElement.style.setProperty("--card-w", size.value + "px");
   size.oninput = () => { applySize(); try { localStorage.setItem("mtg-utils.size", size.value); } catch {} };
   applySize();
+  const search = $("#card-search");
+  search.oninput = renderResults;
+  search.onfocus = renderResults;
+  search.onkeydown = (e) => {
+    if (e.key === "Escape") closeResults();
+    if (e.key === "ArrowDown") { e.preventDefault(); $("#card-results button")?.focus(); }
+    if (e.key === "Enter") { const first = $("#card-results button"); if (first) first.click(); }
+  };
+  $("#card-results").onkeydown = (e) => {
+    const buttons = [...document.querySelectorAll("#card-results button")], i = buttons.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" && buttons[i + 1]) { e.preventDefault(); buttons[i + 1].focus(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); (buttons[i - 1] || search).focus(); }
+    if (e.key === "Escape") { closeResults(); search.focus(); }
+  };
+  document.addEventListener("click", (e) => { if (!e.target.closest("#card-search-box")) closeResults(); });
+  $("#edit-categories").onclick = openCategories;
+  $("#categories-close").onclick = () => $("#categories").close();
+  $("#cat-add").onclick = () => $("#cat-table tbody").append(catEditRow());
+  $("#cat-save").onclick = saveCategories;
+  $("#cat-reset").onclick = () => putCategories(null);
   for (const b of document.querySelectorAll("#source-seg button")) b.onclick = () => {
     state.source = b.dataset.source; state.search = ""; $("#tag-search").value = "";
     $("#status").style.color = ""; status(""); writeHash(); render();

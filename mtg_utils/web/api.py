@@ -71,6 +71,33 @@ def build(text: str, index: TagIndex, lookup: Fetch, colors: str | None = None) 
     return assemble(deck, lookup(deck.names.values()), index, colors)
 
 
+def card_json(card: Card) -> dict[str, Any]:
+    images = {"small": card.image_small, "normal": card.image_normal}
+    back = {"small": card.image_back_small, "normal": card.image_back_normal}
+    return {
+        "name": card.name,
+        "scryfall_uri": card.url,
+        "type_line": card.type_line,
+        "mana_cost": card.mana_cost,
+        "cmc": card.cmc,
+        "edhrec_rank": card.edhrec_rank or None,
+        "images": images if images["normal"] else None,
+        "images_back": back if back["normal"] else None,
+    }
+
+
+def card_info(card: Card, index: TagIndex) -> dict[str, Any]:
+    """Eine beliebige Karte mit ihren Tags (direkt und über Eltern-Tags)."""
+    own = index.tags_of(card.oracle_id) if card.oracle_id else frozenset()
+    everything = index.tags_of(card.oracle_id, include_ancestors=True) if card.oracle_id else own
+
+    def listed(tags: Iterable[Any]) -> list[dict[str, str]]:
+        ordered = sorted(tags, key=lambda t: (t.label.casefold(), t.slug))
+        return [{"slug": t.slug, "label": t.label} for t in ordered]
+
+    return {**card_json(card), "direct": listed(own), "inherited": listed(everything - own)}
+
+
 def assemble(
     deck: Collection, found: dict[str, Card], index: TagIndex, colors: str | None = None
 ) -> dict[str, Any]:
@@ -84,22 +111,7 @@ def assemble(
         if card is None or not card.oracle_id:
             continue
         number = len(cards)
-        images = {"small": card.image_small, "normal": card.image_normal}
-        back = {"small": card.image_back_small, "normal": card.image_back_normal}
-        cards.append(
-            {
-                "id": number,
-                "name": card.name,
-                "copies": amount,
-                "scryfall_uri": card.url,
-                "type_line": card.type_line,
-                "mana_cost": card.mana_cost,
-                "cmc": card.cmc,
-                "edhrec_rank": card.edhrec_rank or None,
-                "images": images if images["normal"] else None,
-                "images_back": back if back["normal"] else None,
-            }
-        )
+        cards.append({"id": number, "copies": amount, **card_json(card)})
         own = index.tags_of(card.oracle_id)
         if not own:
             untagged.append(number)

@@ -8,7 +8,7 @@ Werkzeuge rund um Magic: The Gathering für Markdown-Notizen:
 - `missing` zeigt, welche Rares/Mythics eines Sets in der Moxfield-Sammlung fehlen.
 - `deck` schreibt die häufigsten Funktions-Tags eines Decks in eine Notiz.
 - `textlist` wandelt eine Moxfield-CSV in eine Textliste für den Moxfield-Import um.
-- `serve` startet eine Web-Oberfläche, in der man die Tags eines Decks mit Kartenbildern durchklickt.
+- `serve` startet eine Web-Oberfläche: Tags eines Decks mit Kartenbildern durchklicken, Deckaufbau-Übersicht, Karten der Sammlung ohne Deck, Kartensuche.
 
 Die Details stehen in [SPEC.md](SPEC.md).
 
@@ -92,18 +92,25 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
    zeigt Details und ihre Tags. Der Link am Tag öffnet die Scryfall-Suche (nach EDHREC-Rang).
 3. Die Blacklist blendet unbrauchbare Tags aus: „⊘ Deck“ nur für das aktuelle Deck, „⊘ immer“
    für alle Decks. Der Knopf „Blacklist“ bearbeitet beide Listen als Text (`*` als Muster).
-4. Decks und Blacklist liegen im Ordner `data/web/` (in `.gitignore`) und sind damit in jedem
+4. Decks, Blacklists und Kategorien liegen im Ordner `data/web/` (in `.gitignore`) und sind damit in jedem
    Browser gleich. Es gibt keine Anmeldung: nur lokal oder im Homelab betreiben, nicht ins
    offene Netz stellen. Die Markdown-Ausgabe von `deck` nutzt die Web-Blacklist nicht.
-5. „Exportieren“ am Tag (oder „Alle exportieren“) gibt die Karten als Textliste (`1 Sol Ring`)
+5. Das Suchfeld oben rechts findet Karten im Deck und in der Sammlung oder bei Scryfall (auch
+   beliebige Karten, Name darf ungenau sein) und zeigt ihre Tags und Oberkategorien.
+6. „Übersicht“ zeigt die Zusammensetzung des Decks: Kategorien (Länder, Ramp, Karten ziehen,
+   Removal, Board Wipes, Schutz, Recursion, Tutoren) mit Anzahl, Zielbereich und Ampel
+   (Richtwerte für Commander), dazu Kartentypen und Manakurve. Ein Klick auf eine Kategorie
+   zeigt ihre Karten. „Kategorien anpassen“ ändert Tags und Zielbereiche je Deck. Sie werden wie
+   die Blacklist auf dem Server gespeichert.
+7. „Exportieren“ am Tag (oder „Alle exportieren“) gibt die Karten als Textliste (`1 Sol Ring`)
    zum Kopieren oder als `.txt` aus, zum Einfügen in Moxfield (Deck → Import/Bulk Edit).
    Beim Deck zählt die Anzahl im Deck, bei der Sammlung immer 1.
-6. „Sammlung ohne Deck“ (über der Tag-Liste) zeigt dieselbe Tag-Ansicht für Karten, die du
+8. „Sammlung ohne Deck“ (über der Tag-Liste) zeigt dieselbe Tag-Ansicht für Karten, die du
    besitzt, aber nicht im Deck hast, standardmäßig nur in der Farbidentität des Decks (ohne
    Basic Lands). Die Sammlung ist der neueste Moxfield-Export in `data/` (wie bei `missing`),
    oder `--collection <csv>`. Der erste Aufruf nach dem Start fragt alle Namen bei Scryfall ab
    und dauert bei großen Sammlungen eine Weile, danach geht es schnell.
-7. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen.
+9. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen.
 
 Details: [specs/web.md](specs/web.md).
 

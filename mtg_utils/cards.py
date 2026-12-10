@@ -4,6 +4,7 @@ import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 from . import scryfall
 from .errors import MtgUtilsError
@@ -58,6 +59,15 @@ def _card(data: Any) -> Card:
         )
     except (KeyError, IndexError, TypeError, AttributeError):
         raise MtgUtilsError("Scryfall: unerwartete Antwort.") from None
+
+
+def fetch_named(query: str) -> Card:
+    """Eine Karte nach (unscharfem) Namen, z. B. `sol rng`. Gesendet wird nur der Suchtext."""
+    data = scryfall.request_json(
+        scryfall.NAMED_URL + quote(query.strip()),
+        not_found=f"Keine eindeutige Karte zu „{query.strip()}“ gefunden.",
+    )
+    return _card(data)
 
 
 def fetch(names: Iterable[str]) -> dict[str, Card]:

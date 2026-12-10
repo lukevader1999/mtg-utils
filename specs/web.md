@@ -6,28 +6,33 @@ Gemeinsame Regeln stehen in [SPEC.md](../SPEC.md).
 ## 1. Ziel
 Eine lokale Web-App, in der man ein Deck lädt und die Funktions-Tags interaktiv durchsucht:
 Tag anklicken, die Karten dieses Tags klappen mit Kartenbildern auf, nochmal klicken, sie
-klappen zu. Die Markdown-Ausgabe von `deck` bleibt unverändert bestehen.
+klappen zu. Dazu kommen eine Übersicht zum Deckbauen (Kategorien mit Ampel, Typen, Manakurve),
+die Ansicht der Sammlungskarten, die nicht im Deck sind, eine Kartensuche mit Tags, Export als
+Textliste und Links in die Moxfield-Collection. Die Markdown-Ausgabe von `deck` bleibt
+unverändert bestehen.
 
 Die App soll lokal laufen, später auf dem Homelab und irgendwann öffentlich gehostet
 werden können. Das bestimmt die Regeln in Abschnitt 3.
 
 ## 2. Aufruf
-    python -m mtg_utils serve [--host 127.0.0.1] [--port 8000] [--refresh]
+    python -m mtg_utils serve [--host 127.0.0.1] [--port 8000] [--data-dir <ordner>] [--collection <csv>] [--refresh]
 
 - Standard ist nur `localhost`. Fürs Homelab explizit `--host 0.0.0.0`.
+- `--data-dir`: Ordner für gespeicherte Decks und Blacklist (Standard `data/web`).
+- `--collection`: Moxfield-CSV der Sammlung (Standard: die neueste `data/*.csv`).
 - `--refresh`: Tag-Daten beim Start neu laden (sonst Cache, 24 h).
 - Beim Start werden die Tag-Daten geladen, dann ist der Server bereit. Ausgabe: die URL.
 
 ## 3. Regeln für den Betrieb
 - **Ein Nutzer, Speicher auf dem Server.** Decks und Blacklist liegen als JSON-Dateien im
   Ordner `data/web/` (`--data-dir` ändert ihn; `data/` ist in `.gitignore`): `decks/<id>.json`
-  (Name, Text, deck-eigene Blacklist, Änderungszeit) und `blacklist.json` (Liste für alle
+  (Name, Text, deck-eigene Blacklist, eigene Kategorien, Änderungszeit) und `blacklist.json` (Liste für alle
   Decks; fehlt die Datei, gilt die Standardliste aus `deck/config.py`). Dadurch sind die Daten
   in jedem Browser und auf jedem Gerät gleich, das auf den Server zugreift.
 - **Kein Konto, kein Mehrbenutzerbetrieb.** Wer den Server erreicht, sieht und ändert alles.
   Für den öffentlichen Betrieb wäre getrennter Speicher je Nutzer nötig; das ist bewusst nicht
   gebaut. Bis dahin läuft die App nur lokal oder im Homelab (nicht ins offene Netz stellen).
-- **Gespeichert wird nur der Decktext.** Die Auswertung wird bei jedem Öffnen neu berechnet
+- **Gespeichert werden nur Eingaben** (Decktext, Name, Blacklists, Kategorien), keine Auswertung. Die Auswertung wird bei jedem Öffnen neu berechnet
   (Tag-Daten sind dann aktuell). Karten werden im Speicher zwischengespeichert, nach einem
   Neustart fragt das erste Öffnen Scryfall erneut ab. Ein fehlerhaftes Deck wird nicht gespeichert;
   schlägt nur die Auswertung eines gespeicherten Decks fehl (Scryfall nicht erreichbar), bleibt
@@ -35,9 +40,10 @@ werden können. Das bestimmt die Regeln in Abschnitt 3.
 - **Keine Pfade vom Client.** IDs sind 12 Hex-Zeichen und werden geprüft; der Server liest
   und schreibt nur im Datenordner.
 - **Grenzen:** maximal 1 MB Anfrage, 500 Karten je Deck, Namen bis 100 Zeichen, bis 500
-  Blacklist-Einträge. Werte in `web/config.py`.
-- **Scryfall-Rücksicht.** Nur Kartennamen gehen raus, mit Zwischenspeicher und den
-  Abständen aus `scryfall.py`. Kartenbilder lädt der **Browser direkt** von Scryfall; der
+  Blacklist-Einträge, bis 30 Kategorien je Deck. Werte in `web/config.py`.
+- **Scryfall-Rücksicht.** Nur Kartennamen und der Suchtext der Kartensuche gehen raus, mit
+  Zwischenspeicher und den Abständen aus `scryfall.py` (große Abfragen in Häppchen, damit andere
+  Anfragen nicht warten müssen). Kartenbilder lädt der **Browser direkt** von Scryfall; der
   Server lädt und speichert keine Bilder. Die Seite nennt Scryfall als Quelle.
 - **Transport austauschbar.** Routen und Logik stehen in `web/app.py` (ohne HTTP), die
   HTTP-Schicht `web/server.py` ist dünn und kann durch FastAPI/Uvicorn ersetzt werden.
@@ -52,12 +58,17 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
 | `GET /api/decks` | Liste `{decks: [{id, name, updated}]}`, neueste zuerst |
 | `POST /api/decks` | `{name?, text}` → speichert und wertet aus; Antwort `{id, name, updated, blacklist, text, data}` |
 | `GET /api/decks/<id>` | wie oben, `data` frisch berechnet; bei Auswertungsfehler `data: null` und `error` |
-| `PUT /api/decks/<id>` | beliebig `{name, text, blacklist}`; mit `text` wird neu ausgewertet (`data` in der Antwort) |
+| `PUT /api/decks/<id>` | beliebig `{name, text, blacklist, categories}` (`categories: null` = Standard); mit `text` wird neu ausgewertet (`data` in der Antwort) |
 | `DELETE /api/decks/<id>` | löscht |
 | `GET /api/decks/<id>/collection[?all=1]` | Karten der Sammlung, die nicht im Deck stehen, im Format von `data` plus `source` (Dateiname) und `restricted` |
+| `GET /api/card?name=<text>` | Eine beliebige Karte nach (unscharfem) Namen bei Scryfall (`cards/named?fuzzy=`), im Kartenformat von `data` ohne `id`/`copies`, plus `direct` und `inherited` (Tags `{slug, label}`); Treffer werden zwischengespeichert; unbekannt oder mehrdeutig: `400` |
 | `GET /api/blacklist` | `{patterns, default, customized}` |
 | `PUT /api/blacklist` | `{patterns: [...]}` setzt die Liste, `null` stellt den Standard wieder her |
 
+- Antworten für Decks enthalten `categories` (die wirksame Liste) und `customized` (`true`, wenn
+  das Deck eigene Kategorien hat). Kategorie: `{name, tags: [Slug], type, min, max}` mit
+  `min`/`max` ganzzahlig 0–200 oder `null`; Pflicht sind ein Name und mindestens ein Tag oder
+  ein Typ, `min` ≤ `max`, höchstens 30 Kategorien. Ungültiges: `400`, nichts wird gespeichert.
 - Eingabe `text`: Moxfield-CSV (Kopfzeile `Count,Name`, Proxys zählen mit) oder Textliste
   (`1 Sol Ring`, `2x Wrath (C21) 263`, `Plains`; `//` und `#` sind Kommentare).
 - Blacklist-Einträge sind Tag-Slugs oder Muster mit `*` und `?`; gespeichert wird getrimmt,
@@ -113,7 +124,22 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
 - **Filter über Tags hinweg:** Mehrere geöffnete Tags können als Schnitt (UND) oder
   Vereinigung (ODER) angezeigt werden. Das ist die Antwort auf Fragen wie „Karten, die
   Removal **und** Ramp sind“.
-- **Sammlung ohne Deck:** Umschalter „Deck / Sammlung ohne Deck“ über der Tag-Liste. Dieselbe
+- **Übersicht (Deckaufbau):** Reiter rechts neben „Deck“ und „Sammlung ohne Deck“, rein im Browser aus
+  den Daten des Decks berechnet. (1) **Kategorien** mit Anzahl (Kopien), Balken mit Zielbereich
+  und **Ampel**; ein Klick klappt die Karten der Kategorie auf. Eine Kategorie sind Tags (Slugs,
+  Kind-Tags zählen mit, direkt oder über Kind) und/oder ein Kartentyp (Wort in der Typzeile,
+  bei doppelseitigen Karten jede Seite); eine Karte zählt in jeder passenden Kategorie, die Summen
+  ergeben also nicht 100. Standard (Commander, `DEFAULT_CATEGORIES` in `web/config.py`):
+  Länder 36–38, Ramp 10–12, Karten ziehen 10–12, Punktuelle Removal 8–10, Board Wipes 2–4,
+  Schutz 3–5, Recursion 3–5, Tutoren (nur zählen). Ampel: grün im Bereich, gelb bis 2 daneben,
+  rot weiter weg; ohne Zielbereich keine Ampel (Farbe nie allein: Beschriftung am Punkt).
+  (2) **Kartentypen**, jede Karte genau einmal nach Hauptart (Land, Kreatur, Planeswalker,
+  Schlacht, Instant, Sorcery, Artefakt, Verzauberung; bei doppelseitigen Karten die Vorderseite).
+  (3) **Manakurve** 0 bis 7+ ohne Länder, mit Durchschnitt. Hinweis, wenn das Deck nicht 100 Karten hat.
+  „Kategorien anpassen“ bearbeitet Name, Tags, Typ und Zielbereich, ergänzt und löscht Zeilen
+  oder stellt den Standard wieder her. Die Anpassung gilt **je Deck** und liegt im Deck auf
+  dem Server (wie die Deck-Blacklist). Nur Commander-Richtwerte; andere Formate nicht im Umfang.
+- **Sammlung ohne Deck:** Umschalter „Deck / Sammlung ohne Deck / Übersicht“ über der Ansicht. Dieselbe
   Tag-Ansicht (Akkordeon, Bilder, Blacklist, UND/ODER) für die Karten, die du besitzt, aber
   nicht im Deck hast. Ein Haken „nur Farbidentität des Decks“ (Standard an) begrenzt auf spielbare
   Karten. Die Tag-Überschrift zeigt zusätzlich, wie viele Karten dieses Tags schon im Deck sind.
@@ -127,10 +153,17 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   im Detaildialog, im Raster als „M“ beim Überfahren, in der Namensansicht als „↗ Moxfield“.
   Dort sieht man auch, in welchem Binder die Karte liegt (der CSV-Export enthält keine Binder).
   Nur ein Link, keine Daten von Moxfield; das Format ist nicht dokumentiert und kann sich ändern.
-- **Karte → Tags:** Klick auf eine Karte zeigt ihre Tags; Klick auf einen davon öffnet ihn.
+- **Kartensuche:** Suchfeld oben rechts. Es findet beim Tippen Karten des Decks und (sofern schon
+  geladen) der Sammlung ohne Deck (ohne Rücksicht auf Groß-/Kleinschreibung und Akzente, höchstens
+  8 Treffer) und bietet immer „Bei Scryfall suchen“ für beliebige Karten (Name darf ungenau sein,
+  nur der Suchtext geht raus). Ein Treffer öffnet den Kartendialog mit **Tags** (direkt) und
+  **Oberkategorien**; Blacklist-Tags stehen eingeklappt unter „Ausgeblendet“. Bei Karten aus Deck
+  oder Sammlung öffnet ein Klick auf einen Tag ihn in der jeweiligen Ansicht; bei fremden Karten
+  verlinken die Tags auf die Scryfall-Suche. Tastatur: Pfeile, Enter, Esc.
+- **Karte → Tags:** Klick auf eine Karte öffnet denselben Dialog.
 - Link je Tag auf die Scryfall-Suche (`search_uri`, farbbegrenzt wie in `deck`).
-- Zustand der geöffneten Tags und der Ansicht steht in der URL (`#removal,ramp&view=names`),
-  damit man einen Stand weitergeben kann.
+- Zustand steht in der URL (`#deck=<id>&open=direct:removal,inherited:ramp&view=names&mode=and&source=overview`):
+  Deck, geöffnete Tags, Ansicht, Kombination und Reiter. So lässt sich ein Stand weitergeben.
 - Tastaturbedienbar, Texte deutsch (wie die übrige App), Layout nutzbar auf dem Handy.
 
 ## 6. Module
@@ -143,9 +176,10 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
       server.py   HTTP-Schicht (`http.server`), Größenlimit, statische Dateien
       static/     index.html, app.js, style.css
 - `api.py` ruft `deck/count.py`, `tags` und `cards` auf und ändert diese nicht, außer dass
-  `cards.py` zusätzlich Bild-URIs, Kartentyp, Manakosten und Mana-Wert liefert
-  (Rückseite über `card_faces`). Bestehende Aufrufer und Tests bleiben unverändert.
-- `cli.py` bekommt nur den Unterbefehl `serve`.
+  `cards.py` zusätzlich Bild-URIs, Manakosten, Mana-Wert und EDHREC-Rang liefert (Rückseite über
+  `card_faces`) und `fetch_named` (eine Karte per unscharfem Namen) bekommt. Bestehende Aufrufer
+  und Tests bleiben unverändert.
+- `cli.py` bekommt den Unterbefehl `serve`; `scryfall.py` die URL für die Namenssuche.
 - `pyproject.toml`: `mtg_utils.web` in `packages`, `static/*` als Paketdaten.
 
 ## 7. Tests
@@ -155,6 +189,8 @@ Karten-Abfrager:
 - `app.py`: Deck-Lebenszyklus, fehlerhaftes Deck wird nicht gespeichert, Auswertungsfehler
   beim Öffnen, Blacklist-Grenzen, Routen und Methoden.
 - `api.py` (Sammlung): Deck abziehen, Basic Lands, Farbidentität, leeres Ergebnis; `source.py`: neueste Datei, fehlende Sammlung.
+- `app.py` (Kategorien): Standard, Anpassen, Zurücksetzen, ungültige Werte; (Karte): Route,
+  Zwischenspeicher, Fehler; `cards.fetch_named`; `api.card_info`.
 - `api.py`: Antwortform, Zählung gleich wie `deck`, Textliste und CSV, Farbüberschreibung,
   doppelseitige Karten, Karten ohne Bild, unbekannte und untaggte Karten, Grenzen.
 - `server.py`: echter Server auf freiem Port im Test: Deck-Roundtrip, Fehlerfälle (kaputtes
@@ -164,11 +200,12 @@ Die Oberfläche selbst wird manuell abgenommen (Windows und macOS, Chrome und Fi
 
 ## 8. Nicht im Umfang
 Konten und Mehrbenutzerbetrieb, Teilen per Kurzlink, Lesen der Web-Blacklist durch den Befehl `deck`, Bild-Proxy oder -Cache,
-Ersatz der Markdown-Ausgabe, Deck-Bearbeitung (Karten hinzufügen/entfernen), eigene
-Kategorien, Rollen/Whitelist, Rate-Limit und HTTPS im Programm selbst.
+Ersatz der Markdown-Ausgabe, Deck-Bearbeitung (Karten hinzufügen/entfernen), Rollen/Whitelist,
+Filter nach Moxfield-Bindern (der CSV-Export enthält sie nicht), Richtwerte für andere Formate als
+Commander, Rate-Limit und HTTPS im Programm selbst.
 
 ## 9. Offene Punkte
 - Transportschicht: `http.server` genügt lokal. Fürs Homelab prüfen, ob es reicht; sonst
   FastAPI + Uvicorn als Extra `web`.
-- Reicht eine Seite mit Akkordeon, oder soll es später zusätzlich eine Kurvenansicht
-  (Manakurve, Typen) geben?
+- Richtwerte der Übersicht für weitere Formate (Brawl, 60 Karten) und gespeicherte Kartenabfragen
+  (Platte statt Speicher), falls das erste Laden einer großen Sammlung stört.

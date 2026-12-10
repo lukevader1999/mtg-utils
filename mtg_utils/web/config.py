@@ -17,3 +17,21 @@ MAX_NAME_LENGTH = 100
 MAX_PATTERNS = 500
 MAX_PATTERN_LENGTH = 100
 DEFAULT_DECK_NAME = "Unbenannt"
+
+# Übersicht fürs Deckbauen: Kategorien mit Richtwert für ein Commander-Deck (100 Karten).
+# `tags`: Scryfall-Oracle-Tags (Slugs, Kind-Tags zählen mit), `type`: Kartentyp (Wort in der
+# Typzeile). `min`/`max`: Zielbereich, `None` = nur zählen. Je Deck anpassbar (im Browser).
+DEFAULT_CATEGORIES = (
+    {"name": "Länder", "tags": [], "type": "Land", "min": 36, "max": 38},
+    {"name": "Ramp", "tags": ["ramp"], "type": "", "min": 10, "max": 12},
+    {"name": "Karten ziehen", "tags": ["draw"], "type": "", "min": 10, "max": 12},
+    {"name": "Punktuelle Removal", "tags": ["spot-removal"], "type": "", "min": 8, "max": 10},
+    {"name": "Board Wipes", "tags": ["sweeper"], "type": "", "min": 2, "max": 4},
+    {"name": "Schutz", "tags": ["protection", "protects-creature"], "type": "", "min": 3, "max": 5},
+    {"name": "Recursion", "tags": ["recursion"], "type": "", "min": 3, "max": 5},
+    {"name": "Tutoren", "tags": ["tutor"], "type": "", "min": None, "max": None},
+)
+MAX_CATEGORIES = 30
+MAX_CATEGORY_NAME = 60
+MAX_CATEGORY_TAGS = 30
+MAX_TARGET = 200

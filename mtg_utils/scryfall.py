@@ -14,6 +14,8 @@ TIMEOUT_SECONDS = 30
 # Suche mehrerer Karten nach Namen
 SCRYFALL_URL = "https://api.scryfall.com/cards/collection"
 BATCH_SIZE = 75
+# Eine Karte per unscharfem Namen
+NAMED_URL = "https://api.scryfall.com/cards/named?fuzzy="
 DELAY_SECONDS = 0.5
 
 

@@ -28,12 +28,19 @@
   <p class="muted">Es werden nur Kartennamen an Scryfall gesendet. Das Deck wird auf dem Server gespeichert, den du gestartet hast (Ordner <code>data/web</code>).</p>
 </section>
 
+<nav id="sourcebar" hidden>
+  <div class="seg" id="source-seg">
+    <button type="button" data-source="deck" title="Die Karten des Decks nach Tags">Deck</button><button type="button" data-source="collection" title="Karten aus deiner Sammlung, die noch nicht im Deck sind">Sammlung ohne Deck</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Übersicht</button>
+  </div>
+  <div id="card-search-box">
+    <input id="card-search" type="search" placeholder="Karte suchen, Tags ansehen …" autocomplete="off" aria-label="Karte suchen">
+    <ul id="card-results" hidden></ul>
+  </div>
+  <label id="colors-label" class="muted" hidden><input id="colors-only" type="checkbox" checked> nur Farbidentität des Decks</label>
+</nav>
+
 <main id="app" hidden>
   <aside>
-    <div class="seg" id="source-seg" title="Karten des Decks oder Karten aus deiner Sammlung, die noch nicht im Deck sind">
-      <button type="button" data-source="deck">Deck</button><button type="button" data-source="collection">Sammlung ohne Deck</button>
-    </div>
-    <label id="colors-label" class="muted" hidden><input id="colors-only" type="checkbox" checked> nur Farbidentität des Decks</label>
     <div class="tabs" role="tablist">
       <button type="button" data-kind="direct" role="tab">Direkt</button>
       <button type="button" data-kind="inherited" role="tab">Oberkategorien</button>
@@ -55,10 +62,28 @@
     <div id="panels"></div>
     <p id="empty" class="muted">Tag links anklicken, um seine Karten zu sehen.</p>
   </section>
+  <section id="overview" hidden>
+    <div class="ov-head">
+      <h2>Zusammensetzung</h2><span id="ov-total" class="muted"></span>
+      <button id="edit-categories" type="button">Kategorien anpassen</button>
+    </div>
+    <div id="ov-cats"></div>
+    <div class="ov-two">
+      <div><h3>Kartentypen</h3><div id="ov-types"></div></div>
+      <div><h3>Manakurve <span id="ov-avg" class="muted"></span></h3><div id="ov-curve"></div></div>
+    </div>
+  </section>
 </main>
 
 <footer class="muted">Kartendaten und Bilder: <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a></footer>
 
+<dialog id="categories">
+  <button type="button" class="close" id="categories-close" aria-label="Schließen">×</button>
+  <h2>Kategorien dieses Decks</h2>
+  <p class="muted">Tags: Scryfall-Tags (Slugs, mit Komma getrennt), Kind-Tags zählen mit. Typ: Kartentyp wie <code>Land</code> oder <code>Creature</code>. Min/Max: Zielbereich für die Ampel, leer = nur zählen.</p>
+  <table id="cat-table"><thead><tr><th>Name</th><th>Tags</th><th>Typ</th><th>Min</th><th>Max</th><th></th></tr></thead><tbody></tbody></table>
+  <div class="row"><button id="cat-add" type="button">Kategorie hinzufügen</button><button id="cat-save" type="button" class="primary">Speichern</button><button id="cat-reset" type="button">Standard (Commander)</button><span id="cat-info" class="muted"></span></div>
+</dialog>
 <dialog id="export">
   <button type="button" class="close" id="export-close" aria-label="Schließen">×</button>
   <h2 id="export-title">Export</h2>
@@ -81,7 +106,7 @@
   <button type="button" class="close" id="detail-close" aria-label="Schließen">×</button>
   <div class="detail-body">
     <div class="detail-image"><img alt=""><button type="button" id="flip" hidden>Rückseite</button></div>
-    <div class="detail-info"><h2></h2><p class="muted type"></p><p><a target="_blank" rel="noopener">Bei Scryfall</a> · <a id="detail-mox" target="_blank" rel="noopener">In meiner Moxfield-Collection</a></p><div class="chips"></div></div>
+    <div class="detail-info"><h2></h2><p class="muted type"></p><p><a target="_blank" rel="noopener">Bei Scryfall</a> · <a id="detail-mox" target="_blank" rel="noopener">In meiner Moxfield-Collection</a></p><div id="detail-tags"></div></div>
   </div>
 </dialog>
 <script src="/static/app.js"></script>

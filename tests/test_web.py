@@ -341,3 +341,74 @@ def test_server_static(server):
     assert call(server + "/static/nope.js")[0] == 404
     assert call(server + "/static/%2e%2e/server.py")[0] == 404
     assert call(server + "/static/..%5Cserver.py")[0] == 404
+
+
+def test_app_categories(app):
+    deck_id = app.handle("POST", "/api/decks", {"text": CSV})[1]["id"]
+    _, deck = app.handle("GET", f"/api/decks/{deck_id}")
+    assert not deck["customized"] and deck["categories"][0]["name"] == "Länder"
+    mine = [{"name": " Ramp ", "tags": ["ramp", " ramp "], "type": "", "min": 8, "max": 12},
+            {"name": "Länder", "type": "Land", "min": "", "max": None}]
+    _, changed = app.handle("PUT", f"/api/decks/{deck_id}", {"categories": mine})
+    assert changed["customized"]
+    assert changed["categories"] == [
+        {"name": "Ramp", "tags": ["ramp"], "type": "", "min": 8, "max": 12},
+        {"name": "Länder", "tags": [], "type": "Land", "min": None, "max": None},
+    ]
+    assert app.handle("GET", f"/api/decks/{deck_id}")[1]["categories"] == changed["categories"]
+    _, reset = app.handle("PUT", f"/api/decks/{deck_id}", {"categories": None})
+    assert not reset["customized"] and reset["categories"][0]["name"] == "Länder"
+
+
+@pytest.mark.parametrize("bad", [
+    "x", [5], [{"name": "", "tags": ["a"]}], [{"name": "A"}],
+    [{"name": "A", "tags": ["a"], "min": 5, "max": 2}],
+    [{"name": "A", "tags": ["a"], "min": -1}], [{"name": "A", "tags": ["a"], "min": 1.5}],
+    [{"name": "A", "tags": ["a"], "min": True}], [{"name": "A", "tags": "a"}],
+])
+def test_app_categories_invalid(app, bad):
+    deck_id = app.handle("POST", "/api/decks", {"text": CSV})[1]["id"]
+    assert app.handle("PUT", f"/api/decks/{deck_id}", {"categories": bad})[0] == 400
+    assert not app.handle("GET", f"/api/decks/{deck_id}")[1]["customized"]
+
+
+def test_card_info(index):
+    card = Card("Wrath", "Sorcery", "https://s.test/w", A, image_normal="n.png")
+    info = api.card_info(card, index)
+    assert info["name"] == "Wrath" and info["images"]["normal"] == "n.png"
+    assert {t["slug"] for t in info["direct"]} >= {"sweeper"}
+    assert api.card_info(Card("Unbekannt", "Land", "u"), index)["direct"] == []
+
+
+def test_app_card_route(index, store):
+    seen = []
+
+    def named(text):
+        seen.append(text)
+        if text == "nix":
+            raise MtgUtilsError("Keine eindeutige Karte zu „nix“ gefunden.")
+        return Card("Wrath", "Sorcery", "u", A)
+
+    app = App(index, fake_fetch, store, named=named)
+    status, body = app.handle("GET", "/api/card?name=Wrath")
+    assert status == 200 and body["name"] == "Wrath" and body["direct"]
+    app.handle("GET", "/api/card?name=wrath")
+    assert seen == ["wrath"]  # Groß-/Kleinschreibung egal, Zwischenspeicher
+    assert app.handle("GET", "/api/card?name=nix")[0] == 400
+    assert app.handle("GET", "/api/card")[0] == 400
+    assert app.handle("GET", "/api/card?name=" + "x" * 300)[0] == 400
+    assert app.handle("POST", "/api/card")[0] == 405
+
+
+def test_fetch_named(monkeypatch):
+    from mtg_utils import cards as card_search
+
+    urls = []
+
+    def fake(url, payload=None, not_found=""):
+        urls.append((url, not_found))
+        return {"name": "Sol Ring", "type_line": "Artifact", "scryfall_uri": "https://x/y", "oracle_id": "o"}
+
+    monkeypatch.setattr(card_search.scryfall, "request_json", fake)
+    assert card_search.fetch_named(" sol rng ").name == "Sol Ring"
+    assert urls[0][0].endswith("fuzzy=sol%20rng") and "sol rng" in urls[0][1]

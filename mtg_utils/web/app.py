@@ -1,9 +1,12 @@
 """Routen der Web-App als reine Funktion: (Methode, Pfad, Inhalt) -> (Status, JSON)."""
 
+import functools
 from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from .. import cards as card_search
+from ..cards import Card
 from ..collection.models import Collection
 from ..deck import config as deck_config
 from ..errors import MtgUtilsError
@@ -38,6 +41,39 @@ def _patterns(value: Any) -> list[str]:
     return cleaned
 
 
+def _target(value: Any) -> int | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= config.MAX_TARGET:
+        raise HttpError(400, f"Richtwerte müssen ganze Zahlen von 0 bis {config.MAX_TARGET} sein.")
+    return value
+
+
+def _categories(value: Any) -> list[dict[str, Any]]:
+    if not isinstance(value, list) or len(value) > config.MAX_CATEGORIES:
+        raise HttpError(400, "Kategorien: Liste mit höchstens " f"{config.MAX_CATEGORIES} Einträgen erwartet.")
+    result = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise HttpError(400, "Kategorien: Objekte erwartet.")
+        name = item.get("name")
+        type_ = item.get("type") or ""
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > config.MAX_CATEGORY_NAME:
+            raise HttpError(400, "Jede Kategorie braucht einen Namen.")
+        if not isinstance(type_, str) or len(type_) > config.MAX_PATTERN_LENGTH:
+            raise HttpError(400, "Ungültiger Kartentyp.")
+        tags = _patterns(item.get("tags") or [])
+        if len(tags) > config.MAX_CATEGORY_TAGS:
+            raise HttpError(400, "Zu viele Tags in einer Kategorie.")
+        low, high = _target(item.get("min")), _target(item.get("max"))
+        if low is not None and high is not None and low > high:
+            raise HttpError(400, f"„{name.strip()}“: Minimum ist größer als das Maximum.")
+        if not tags and not type_.strip():
+            raise HttpError(400, f"„{name.strip()}“ braucht Tags oder einen Kartentyp.")
+        result.append({"name": name.strip(), "tags": tags, "type": type_.strip(), "min": low, "max": high})
+    return result
+
+
 def _name(value: str | None) -> str:
     return (value or "").strip()[: config.MAX_NAME_LENGTH] or config.DEFAULT_DECK_NAME
 
@@ -49,15 +85,23 @@ class App:
         lookup: Fetch,
         store: Store,
         collection: Callable[[], tuple[str, Collection]] | None = None,
+        named: Callable[[str], Card] = card_search.fetch_named,
     ) -> None:
         self.index, self.lookup, self.store, self.collection = index, lookup, store, collection
+        self.named = functools.lru_cache(maxsize=256)(named)
 
     def _build(self, text: str) -> dict[str, Any]:
         return api.build(text, self.index, self.lookup)
 
     @staticmethod
     def _meta(deck: dict[str, Any]) -> dict[str, Any]:
-        return {k: deck[k] for k in ("id", "name", "updated", "blacklist")}
+        custom = deck.get("categories")
+        categories = [dict(c) for c in config.DEFAULT_CATEGORIES] if custom is None else custom
+        return {
+            **{k: deck[k] for k in ("id", "name", "updated", "blacklist")},
+            "categories": categories,
+            "customized": custom is not None,
+        }
 
     def handle(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
         url = urlsplit(path)
@@ -104,6 +148,9 @@ class App:
                         fields["name"] = _name(name)
                     if isinstance(body, dict) and "blacklist" in body:
                         fields["blacklist"] = _patterns(body["blacklist"])
+                    if isinstance(body, dict) and "categories" in body:
+                        value = body["categories"]
+                        fields["categories"] = None if value is None else _categories(value)
                     deck = self.store.update_deck(deck_id, **fields) or deck
                     result = self._meta(deck)
                     if data is not None:
@@ -122,6 +169,12 @@ class App:
                 restrict = query.get("all") != ["1"]
                 result = api.build_candidates(owned, deck["text"], self.index, self.lookup, restrict)
                 return 200, {**result, "source": name, "restricted": restrict}
+            case ["card"]:
+                if method == "GET":
+                    text = (query.get("name") or [""])[0].strip()
+                    if not text or len(text) > config.MAX_NAME_LENGTH:
+                        raise HttpError(400, "Bitte einen Kartennamen angeben.")
+                    return 200, api.card_info(self.named(text.casefold()), self.index)
             case ["blacklist"]:
                 if method == "GET":
                     custom = self.store.blacklist()
