@@ -27,8 +27,8 @@ from .prices.catalog import Catalog, parse_catalog, parse_price_guide
 from .prices.models import PriceGuide
 from .prices.models import Stats as PriceStats
 from .tags import bulk as tags_bulk
-from .web import api as web_api
 from .web.app import App as WebApp
+from .web.lookup import CardLookup
 from .web.source import CollectionSource
 from .web.store import Store
 from .web import config as web_config
@@ -322,7 +322,7 @@ def run_textlist(args: argparse.Namespace) -> None:
 
 def run_serve(args: argparse.Namespace) -> None:
     index = tags_bulk.load_index(args.refresh)
-    lookup = web_api.CardLookup()
+    lookup = CardLookup(cache_path=cache.CACHE_DIR / web_config.CARD_CACHE_FILE, refresh=args.refresh)
     try:
         app = WebApp(index, lookup, Store(args.data_dir), CollectionSource(args.collection))
         server = WebServer((args.host, args.port), app)
@@ -486,7 +486,7 @@ def _arguments() -> argparse.ArgumentParser:
         "--collection", type=Path,
         help="Moxfield-CSV der Sammlung (Standard: die neueste *.csv in data/)",
     )
-    serve.add_argument("--refresh", action="store_true", help="Tag-Daten neu laden")
+    serve.add_argument("--refresh", action="store_true", help="Tag-Daten und Kartendaten neu laden")
     serve.set_defaults(run=run_serve)
     return parser
 

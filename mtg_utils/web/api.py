@@ -1,13 +1,9 @@
 """Deck-Auswertung als JSON für die Web-Oberfläche (ohne HTTP)."""
 
 import re
-import threading
-import time
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from typing import Any
 
-from .. import cards as card_search
-from .. import scryfall
 from ..cards import Card
 from ..collection import config as collection_config
 from ..collection import moxfield
@@ -18,31 +14,10 @@ from ..errors import MtgUtilsError
 from ..names import match_key
 from ..tags.index import TagIndex
 from . import config
-
-Fetch = Callable[[Iterable[str]], dict[str, Card]]
+from .lookup import Fetch
 
 _LINE = re.compile(r"^(?:(\d+)\s*x?\s+)?(.+?)\s*$", re.IGNORECASE)
 _PRINTING = re.compile(r"\s+\([A-Za-z0-9]{2,6}\)(?:\s+\S+)*(?:\s+\*\w\*)?$")
-
-
-class CardLookup:
-    """Scryfall-Abfrage mit Zwischenspeicher im Speicher: gleiche Karten nur einmal."""
-
-    def __init__(self, fetch: Fetch = card_search.fetch) -> None:
-        self._fetch = fetch
-        self._known: dict[str, Card] = {}
-        self._lock = threading.Lock()
-
-    def __call__(self, names: Iterable[str]) -> dict[str, Card]:
-        names = list(names)
-        missing = list(dict.fromkeys(n for n in names if match_key(n) not in self._known))
-        for start in range(0, len(missing), scryfall.BATCH_SIZE):
-            if start:
-                time.sleep(scryfall.DELAY_SECONDS)  # Scryfall-Abstand, Sperre währenddessen frei
-            with self._lock:  # andere Anfragen (Decks öffnen) müssen nicht auf alles warten
-                self._known.update(self._fetch(missing[start : start + scryfall.BATCH_SIZE]))
-        with self._lock:
-            return {k: self._known[k] for n in names if (k := match_key(n)) in self._known}
 
 
 def parse_deck(text: str) -> Collection:

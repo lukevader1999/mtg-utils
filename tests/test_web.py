@@ -12,6 +12,7 @@ from mtg_utils.names import match_key
 from mtg_utils.tags.index import TagIndex
 from mtg_utils.web import api, config
 from mtg_utils.web.app import App
+from mtg_utils.web.lookup import CardLookup
 from mtg_utils.web.server import WebServer
 from mtg_utils.web.source import CollectionSource
 from mtg_utils.web.store import Store
@@ -91,7 +92,7 @@ def test_card_lookup_caches():
         calls.append(list(names))
         return fake_fetch(names)
 
-    lookup = api.CardLookup(fetch)
+    lookup = CardLookup(fetch)
     assert set(lookup(["Wrath", "Plains"])) == {"wrath", "plains"}
     lookup(["Wrath", "Pyroclasm"])
     assert calls == [["Wrath", "Plains"], ["Pyroclasm"]]
@@ -412,3 +413,56 @@ def test_fetch_named(monkeypatch):
     monkeypatch.setattr(card_search.scryfall, "request_json", fake)
     assert card_search.fetch_named(" sol rng ").name == "Sol Ring"
     assert urls[0][0].endswith("fuzzy=sol%20rng") and "sol rng" in urls[0][1]
+
+
+def test_card_lookup_disk_cache(tmp_path):
+    path = tmp_path / "cards.json"
+    calls = []
+
+    def fetch(names):
+        calls.append(list(names))
+        return fake_fetch(names)
+
+    CardLookup(fetch, cache_path=path)(["Wrath", "Plains"])
+    assert path.exists() and calls == [["Wrath", "Plains"]]
+    again = CardLookup(fetch, cache_path=path)  # wie nach einem Neustart
+    found = again(["Wrath", "Pyroclasm"])
+    assert calls[1] == ["Pyroclasm"] and found[match_key("Wrath")].oracle_id == A
+    assert found[match_key("Wrath")].image_normal == "n.png"
+
+
+def test_card_lookup_disk_cache_expiry_refresh_and_damage(tmp_path):
+    path = tmp_path / "cards.json"
+    CardLookup(fake_fetch, cache_path=path)(["Wrath"])
+    calls = []
+
+    def fetch(names):
+        calls.append(list(names))
+        return fake_fetch(names)
+
+    CardLookup(fetch, cache_path=path, max_age=0)(["Wrath"])  # abgelaufen
+    CardLookup(fetch, cache_path=path, refresh=True)(["Wrath"])  # ignoriert
+    assert calls == [["Wrath"], ["Wrath"]]
+    path.write_text("kaputt", encoding="utf-8")
+    CardLookup(fetch, cache_path=path)(["Wrath"])  # beschädigt: neu laden, kein Absturz
+    assert len(calls) == 3
+    assert json.loads(path.read_text(encoding="utf-8"))  # wieder gültig
+
+
+def test_card_lookup_keeps_progress_on_error(tmp_path, monkeypatch):
+    from mtg_utils import scryfall
+
+    monkeypatch.setattr(scryfall, "BATCH_SIZE", 1)
+    monkeypatch.setattr(scryfall, "DELAY_SECONDS", 0)
+    path = tmp_path / "cards.json"
+
+    def fetch(names):
+        if names == ["Plains"]:
+            raise MtgUtilsError("Scryfall nicht erreichbar.")
+        return fake_fetch(names)
+
+    with pytest.raises(MtgUtilsError):
+        CardLookup(fetch, cache_path=path)(["Wrath", "Plains"])
+    calls = []
+    CardLookup(lambda n: calls.append(list(n)) or fake_fetch(n), cache_path=path)(["Wrath"])
+    assert calls == []  # Wrath stand schon im Zwischenspeicher

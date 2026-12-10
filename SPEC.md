@@ -85,7 +85,7 @@ Anforderungen:
       prices/         Preise, mit eigener config.py
       tags/           Funktions-Tags: Bulk-Datei, Index oracle_id -> Tags (specs/tags.md)
       wants/          Wishlist-Import, mit eigener config.py
-      web/            Web-Oberfläche (`serve`): api, app (Routen), store (Speicher), server, static/ (specs/web.md)
+      web/            Web-Oberfläche (`serve`): api, app (Routen), store (Speicher), lookup (Kartenspeicher), source, server, static/ (specs/web.md)
     specs/            eine Spec je Utility
     tests/
     pyproject.toml    Paketdefinition, Extra `dev` mit pytest

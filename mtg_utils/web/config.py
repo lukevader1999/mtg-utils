@@ -31,6 +31,7 @@ DEFAULT_CATEGORIES = (
     {"name": "Recursion", "tags": ["recursion"], "type": "", "min": 3, "max": 5},
     {"name": "Tutoren", "tags": ["tutor"], "type": "", "min": None, "max": None},
 )
+CARD_CACHE_FILE = "web_cards.json"  # in .cache/, 24 Stunden gültig
 MAX_CATEGORIES = 30
 MAX_CATEGORY_NAME = 60
 MAX_CATEGORY_TAGS = 30

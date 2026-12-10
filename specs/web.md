@@ -20,7 +20,7 @@ werden können. Das bestimmt die Regeln in Abschnitt 3.
 - Standard ist nur `localhost`. Fürs Homelab explizit `--host 0.0.0.0`.
 - `--data-dir`: Ordner für gespeicherte Decks und Blacklist (Standard `data/web`).
 - `--collection`: Moxfield-CSV der Sammlung (Standard: die neueste `data/*.csv`).
-- `--refresh`: Tag-Daten beim Start neu laden (sonst Cache, 24 h).
+- `--refresh`: Tag-Daten und Kartendaten beim Start neu laden (sonst Cache, 24 h).
 - Beim Start werden die Tag-Daten geladen, dann ist der Server bereit. Ausgabe: die URL.
 
 ## 3. Regeln für den Betrieb
@@ -33,8 +33,10 @@ werden können. Das bestimmt die Regeln in Abschnitt 3.
   Für den öffentlichen Betrieb wäre getrennter Speicher je Nutzer nötig; das ist bewusst nicht
   gebaut. Bis dahin läuft die App nur lokal oder im Homelab (nicht ins offene Netz stellen).
 - **Gespeichert werden nur Eingaben** (Decktext, Name, Blacklists, Kategorien), keine Auswertung. Die Auswertung wird bei jedem Öffnen neu berechnet
-  (Tag-Daten sind dann aktuell). Karten werden im Speicher zwischengespeichert, nach einem
-  Neustart fragt das erste Öffnen Scryfall erneut ab. Ein fehlerhaftes Deck wird nicht gespeichert;
+  (Tag-Daten sind dann aktuell). Abgefragte Karten stehen im Speicher **und** in
+  `.cache/web_cards.json` (je Karte 24 Stunden gültig, wie die Tag-Daten); nach einem Neustart
+  werden sie von dort gelesen. Eine beschädigte oder veraltete Datei wird still ignoriert und neu
+  aufgebaut; gespeichert wird nach jeder Abfrage, auch bei einem Fehler mittendrin. Ein fehlerhaftes Deck wird nicht gespeichert;
   schlägt nur die Auswertung eines gespeicherten Decks fehl (Scryfall nicht erreichbar), bleibt
   der Text les- und bearbeitbar.
 - **Keine Pfade vom Client.** IDs sind 12 Hex-Zeichen und werden geprüft; der Server liest
@@ -97,8 +99,9 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
   Namen, jeder Druck). Basic Lands zählen nicht. Standardmäßig bleiben nur Karten in der
   Farbidentität des Decks (`?all=1` hebt das auf). `copies` ist die Anzahl im Besitz.
   Die Auswertung ist die gleiche wie beim Deck (`assemble`). Alle Namen gehen dafür an
-  Scryfall; der erste Aufruf nach einem Start dauert bei großen Sammlungen (ca. 1400 Karten:
-  rund 50 s), danach liefert der Zwischenspeicher. Ohne Sammlung: Fehler 400 mit Hinweis.
+  Scryfall; die erste Abfrage ohne Zwischenspeicher dauert bei großen Sammlungen (ca. 1400 Karten:
+  rund 50 s, wegen Scryfalls Abständen), danach, auch nach einem Neustart, unter 1 s.
+  Ohne Sammlung: Fehler 400 mit Hinweis.
 - `GET /` und `GET /static/...` liefern die Oberfläche aus `mtg_utils/web/static/`.
 
 ## 5. Oberfläche
@@ -139,6 +142,10 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   „Kategorien anpassen“ bearbeitet Name, Tags, Typ und Zielbereich, ergänzt und löscht Zeilen
   oder stellt den Standard wieder her. Die Anpassung gilt **je Deck** und liegt im Deck auf
   dem Server (wie die Deck-Blacklist). Nur Commander-Richtwerte; andere Formate nicht im Umfang.
+- **Ladeanzeige:** Dauert das Laden der Sammlung (kein Zwischenspeicher), ersetzt eine deutliche
+  Anzeige mit Fortschrittsbalken, Sekundenzähler und Hinweis die Ansicht (statt der alten Ansicht
+  stehen zu lassen). Ein Wechsel auf „Deck“ ist währenddessen möglich; ein Fehler meldet sich in
+  der Statuszeile und springt zurück auf „Deck“.
 - **Sammlung ohne Deck:** Umschalter „Deck / Sammlung ohne Deck / Übersicht“ über der Ansicht. Dieselbe
   Tag-Ansicht (Akkordeon, Bilder, Blacklist, UND/ODER) für die Karten, die du besitzt, aber
   nicht im Deck hast. Ein Haken „nur Farbidentität des Decks“ (Standard an) begrenzt auf spielbare
@@ -172,6 +179,7 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
       api.py      Deck-Auswertung zu JSON (ohne HTTP, ohne Netzwerk)
       store.py    Speicher: Decks und Blacklist als JSON-Dateien
       app.py      Routen: (Methode, Pfad, Inhalt) -> (Status, JSON), ohne HTTP
+      lookup.py   Kartenabfrage bei Scryfall mit Zwischenspeicher (Speicher und `.cache/`)
       source.py   Sammlung: neuester Moxfield-Export, mit Zwischenspeicher je Dateiänderung
       server.py   HTTP-Schicht (`http.server`), Größenlimit, statische Dateien
       static/     index.html, app.js, style.css
@@ -188,6 +196,8 @@ Karten-Abfrager:
 - `store.py`: Anlegen, Ändern, Löschen, Neustart, ungültige IDs (Pfade), Blacklist.
 - `app.py`: Deck-Lebenszyklus, fehlerhaftes Deck wird nicht gespeichert, Auswertungsfehler
   beim Öffnen, Blacklist-Grenzen, Routen und Methoden.
+- `lookup.py`: Zwischenspeicher im Speicher und auf der Festplatte (Neustart, Ablauf, `refresh`,
+  beschädigte Datei, Fortschritt bei Fehlern).
 - `api.py` (Sammlung): Deck abziehen, Basic Lands, Farbidentität, leeres Ergebnis; `source.py`: neueste Datei, fehlende Sammlung.
 - `app.py` (Kategorien): Standard, Anpassen, Zurücksetzen, ungültige Werte; (Karte): Route,
   Zwischenspeicher, Fehler; `cards.fetch_named`; `api.card_info`.
@@ -207,5 +217,5 @@ Commander, Rate-Limit und HTTPS im Programm selbst.
 ## 9. Offene Punkte
 - Transportschicht: `http.server` genügt lokal. Fürs Homelab prüfen, ob es reicht; sonst
   FastAPI + Uvicorn als Extra `web`.
-- Richtwerte der Übersicht für weitere Formate (Brawl, 60 Karten) und gespeicherte Kartenabfragen
-  (Platte statt Speicher), falls das erste Laden einer großen Sammlung stört.
+- Richtwerte der Übersicht für weitere Formate (Brawl, 60 Karten) und Kartenabfragen
+  (Vorwärmen der Sammlung beim Start), falls die erste Abfrage nach Ablauf des Zwischenspeichers stört.

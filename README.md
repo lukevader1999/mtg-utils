@@ -109,7 +109,8 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
    besitzt, aber nicht im Deck hast, standardmäßig nur in der Farbidentität des Decks (ohne
    Basic Lands). Die Sammlung ist der neueste Moxfield-Export in `data/` (wie bei `missing`),
    oder `--collection <csv>`. Der erste Aufruf nach dem Start fragt alle Namen bei Scryfall ab
-   und dauert bei großen Sammlungen eine Weile, danach geht es schnell.
+   und dauert bei großen Sammlungen eine Weile (eine Ladeanzeige zeigt den Fortschritt). Die Karten
+   liegen danach in `.cache/web_cards.json` (24 Stunden), auch nach einem Neustart geht es schnell.
 9. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen.
 
 Details: [specs/web.md](specs/web.md).

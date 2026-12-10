@@ -39,6 +39,12 @@
   <label id="colors-label" class="muted" hidden><input id="colors-only" type="checkbox" checked> nur Farbidentität des Decks</label>
 </nav>
 
+<section id="loading" role="status" aria-live="polite" hidden>
+  <progress></progress>
+  <p id="loading-text"></p>
+  <p class="muted" id="loading-note"></p>
+</section>
+
 <main id="app" hidden>
   <aside>
     <div class="tabs" role="tablist">

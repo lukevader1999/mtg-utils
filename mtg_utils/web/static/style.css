@@ -69,6 +69,9 @@ main.overview{grid-template-columns:1fr}
 .curve span{color:var(--muted);margin-top:.2rem}
 #cat-table{width:100%;border-collapse:collapse}#cat-table th{text-align:left;font-size:12px;color:var(--muted)}
 #cat-table input{width:100%}#cat-table td:nth-child(4) input,#cat-table td:nth-child(5) input{width:4.5rem}
+#loading{padding:3rem 1rem;text-align:center}
+#loading progress{width:min(420px,80%);height:10px}
+#loading p{margin:.8rem 0 0}
 .toolbar{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:1rem}
 .panel>summary{display:flex;gap:.6rem;align-items:center;padding:.5rem .8rem;cursor:pointer;font-weight:600;list-style:none}

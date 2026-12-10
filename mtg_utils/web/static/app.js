@@ -174,11 +174,26 @@ function readHash() {
 }
 
 // ---------- Darstellung ----------
+let loadingTimer = null;
+function showLoading(text, note = "") {
+  $("#loading").hidden = false;
+  $("#loading-text").textContent = text;
+  $("#loading-note").textContent = note;
+}
+function hideLoading() {
+  clearInterval(loadingTimer); loadingTimer = null;
+  $("#loading").hidden = true;
+}
+
 async function fetchCollection() {
   if (state.collLoading) return;
   state.collLoading = true;
   const id = state.deck.id;
-  status("Sammlung wird geladen (beim ersten Mal kann das etwas dauern) …");
+  const started = Date.now();
+  const text = () => `Sammlung wird bei Scryfall abgefragt … ${Math.round((Date.now() - started) / 1000)} s`;
+  const note = "Beim ersten Mal nach einem Neustart kann das bis zu einer Minute dauern. Danach liegen die Karten im Zwischenspeicher und es geht schnell.";
+  showLoading(text(), note);
+  loadingTimer = setInterval(() => { if (state.source === "collection") showLoading(text(), note); }, 1000);
   try {
     const res = await call("GET", `/api/decks/${id}/collection${state.collRestricted ? "" : "?all=1"}`);
     if (state.deck?.id === id) state.coll = res;
@@ -187,13 +202,21 @@ async function fetchCollection() {
     state.source = "deck"; status(e.message, true); writeHash();
   }
   state.collLoading = false;
+  hideLoading();
   render();
 }
 
 function render() {
   $("#app").hidden = $("#sourcebar").hidden = !state.deck?.data;
-  if (!state.deck?.data) return;
-  if (state.source === "collection" && !state.coll) { fetchCollection(); return; }
+  if (!state.deck?.data) { hideLoading(); return; }
+  if (state.source === "collection" && !state.coll) {
+    $("#app").hidden = true;  // sonst stünde die alte Ansicht neben der Ladeanzeige
+    for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === state.source);
+    $("#colors-label").hidden = false;
+    if (!state.collLoading) fetchCollection(); else $("#loading").hidden = false;
+    return;
+  }
+  if (state.source !== "collection" || state.coll) $("#loading").hidden = true;
   const d = data();
   state.open = state.open.filter(tagByKey);
   for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === state.source);
