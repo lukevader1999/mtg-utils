@@ -4,7 +4,7 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
-from .. import edhrec
+from .. import edhrec, treatments
 from ..cards import Card
 from ..collection import config as collection_config
 from ..collection import moxfield
@@ -13,6 +13,8 @@ from ..deck import config as deck_config
 from ..deck.count import count_tags
 from ..errors import MtgUtilsError
 from ..names import match_key
+from ..prices.models import PriceGuide
+from ..sets import Print, SetInfo
 from ..tags.index import TagIndex
 from . import config
 from .lookup import Fetch
@@ -188,3 +190,77 @@ def build_edhrec(
             owned=None if owned is None else owned.amount(card["name"]),
         )
     return data
+
+
+def _money(value: object) -> float | None:
+    """Gültiger Preis; fehlend, null und <= 0 zählen nicht (wie bei `prices`)."""
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+    return float(value) if ok else None  # type: ignore[arg-type]
+
+
+def _prices(card: Print, guide: PriceGuide) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """(Preis der Hauptausführung, Foil-Preis zusätzlich). Foil-only: Foil ist die Hauptausführung."""
+    entry = guide.prices.get(card.cardmarket_id)
+    if entry is None:
+        return None, None
+    plain = {"low": _money(entry.low), "trend": _money(entry.trend), "foil": False}
+    foil = {"low": _money(entry.low_foil), "trend": _money(entry.trend_foil), "foil": True}
+    has_foil, has_plain = "foil" in card.finishes or "etched" in card.finishes, "nonfoil" in card.finishes
+    if has_foil and not has_plain:
+        return foil, None
+    return plain, foil if has_foil else None
+
+
+def build_treatments(
+    info: SetInfo | None,
+    code: str,
+    fetched: float,
+    prints: list[Print],
+    guide: PriceGuide,
+    owned_prints: dict[tuple[str, str], int] | None = None,
+    owned_names: Collection | None = None,
+) -> dict[str, Any]:
+    """Drucke eines Sets mit Treatments und Cardmarket-Preisen, im Format von `build` (`cards`).
+
+    Mit `owned_*` steht je Karte dabei, wie oft genau dieser Druck (`print`) und die Karte in
+    irgendeinem Druck (`any`) in der Sammlung liegt.
+    """
+    cards: list[dict[str, Any]] = []
+    for number, card in enumerate(prints):
+        images = {"small": card.image_small, "normal": card.image_normal}
+        back = {"small": card.image_back_small, "normal": card.image_back_normal}
+        price, foil = _prices(card, guide)
+        entry: dict[str, Any] = {
+            "id": number,
+            "copies": 1,
+            "name": card.name,
+            "scryfall_uri": card.url,
+            "cardmarket_uri": config.CARDMARKET_PRODUCT_URL.format(id=card.cardmarket_id) if card.cardmarket_id else None,
+            "type_line": card.type_line,
+            "mana_cost": card.mana_cost,
+            "cmc": card.cmc,
+            "edhrec_rank": None,
+            "images": images if images["normal"] else None,
+            "images_back": back if back["normal"] else None,
+            "number": card.number,
+            "rarity": card.rarity,
+            "treatments": list(treatments.keys_of(card)),
+            "finishes": list(card.finishes),
+            "price": price,
+            "price_foil": foil,
+        }
+        if owned_prints is not None and owned_names is not None:
+            entry["owned"] = {
+                "print": owned_prints.get((card.set, moxfield.print_number(card.number)), 0),
+                "any": owned_names.amount(card.name),
+            }
+        cards.append(entry)
+    return {
+        "set": {"code": code, "name": info.name if info else code.upper(),
+                "released": info.released if info else ""},
+        "fetched": fetched,
+        "price_date": guide.created.isoformat(),
+        "owned_known": owned_prints is not None,
+        "treatments": treatments.overview(prints),
+        "cards": cards,
+    }

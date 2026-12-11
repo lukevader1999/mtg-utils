@@ -8,7 +8,7 @@ Werkzeuge rund um Magic: The Gathering für Markdown-Notizen:
 - `missing` zeigt, welche Rares/Mythics eines Sets in der Moxfield-Sammlung fehlen.
 - `deck` schreibt die häufigsten Funktions-Tags eines Decks in eine Notiz.
 - `textlist` wandelt eine Moxfield-CSV in eine Textliste für den Moxfield-Import um.
-- `serve` startet eine Web-Oberfläche: Tags eines Decks mit Kartenbildern durchklicken, Deckaufbau-Übersicht, Karten der Sammlung ohne Deck, Kartensuche.
+- `serve` startet eine Web-Oberfläche: Tags eines Decks mit Kartenbildern durchklicken, Deckaufbau-Übersicht, Karten der Sammlung ohne Deck, Treatments eines Sets mit Cardmarket-Preisen, Kartensuche.
 
 Die Details stehen in [SPEC.md](SPEC.md).
 
@@ -117,7 +117,21 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
    oder `--collection <csv>`. Der erste Aufruf nach dem Start fragt alle Namen bei Scryfall ab
    und dauert bei großen Sammlungen eine Weile (eine Ladeanzeige zeigt den Fortschritt). Die Karten
    liegen danach in `.cache/web_cards.json` (24 Stunden), auch nach einem Neustart geht es schnell.
-10. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen, an EDHREC nur
+   Aktualisieren: „Collection bei Moxfield“ (Kopfzeile) öffnet Moxfield, dort die Collection als CSV
+   exportieren; „Sammlung hochladen“ prüft die CSV und legt sie als neue Datei
+   `data/moxfield-<Zeitstempel>.csv` ab. Sie gilt ab dann als Sammlung, auch wenn der Server mit
+   `--collection` gestartet wurde (bis zum nächsten Neustart). Ältere Exporte bleiben liegen und
+   werden nie überschrieben oder gelöscht.
+10. „Treatments“ zeigt zu einem Set (z. B. `blb`) alle Varianten: Showcase, Extended Art, Borderless,
+    Full Art, Inverted, Surge Foil, Serialized usw. Die Tabelle nennt je Treatment Anzahl, günstigste
+    und teuerste Karte und die Summe der Cardmarket-Trendpreise. Ein Klick auf eine Zeile zeigt die Karten
+    mit Bildern und Preis, sortiert nach Preis, Nummer oder Name, filterbar nach Seltenheit. Die Preise stammen
+    pro Druck aus dem Cardmarket Price Guide (derselbe Download wie bei `prices`). „Preis“ schaltet zwischen
+    Non-Foil, Foil und beiden Preisen nebeneinander um. Geöffnete Treatments schließt das „×“, mit „⊘“ in der
+    Tabelle blendet man uninteressante Treatments dauerhaft aus („Ausgeblendet (n)“ holt sie zurück). Mit „Besitz abgleichen“
+    erscheint je Karte, ob du genau diesen Druck oder nur eine andere Version besitzt, und man kann auf
+    fehlende Drucke filtern (nutzt die Moxfield-CSV aus `data/`).
+11. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen, an EDHREC nur
     der Name des gewählten Commanders.
 
 Details: [specs/web.md](specs/web.md).

@@ -15,13 +15,17 @@ const state = {
   edhrec: null,         // Antwort für "edhrec" (Commander des Decks), wird beim ersten Öffnen geladen
   edSort: "lift", edFilter: "all",
   edGroup: localStorage.getItem("mtg-utils.edGroup") !== "0",  // EDHREC: nach Typ gruppieren
+  trSet: localStorage.getItem("mtg-utils.trSet") || "", trOwned: localStorage.getItem("mtg-utils.trOwned") === "1",
+  trSel: [], trData: null, trSets: null, trError: "", trLoading: false,
+  trHidden: [], trFinish: "default", trSort: "price", trFilter: "all", trRarity: "all",
   collRestricted: true, // nur Karten in der Farbidentität des Decks
 };
 // Suche in der eigenen Moxfield-Collection (zeigt auch, in welchem Binder die Karte liegt)
 const moxfieldUrl = (card) => "https://moxfield.com/collection?q=" + encodeURIComponent(card.name.split(" // ")[0]);
 const moxfieldLink = (card, { text = "Moxfield", ...props } = {}) => h("a", { href: moxfieldUrl(card), target: "_blank", rel: "noopener",
   title: "In meiner Moxfield-Collection suchen", onclick: (e) => e.stopPropagation(), ...props }, text);
-const data = () => (state.source === "collection" ? state.coll : state.source === "edhrec" ? state.edhrec?.data : state.deck?.data);
+const data = () => (state.source === "collection" ? state.coll : state.source === "edhrec" ? state.edhrec?.data
+  : state.source === "treatments" ? state.trData : state.deck?.data);
 
 async function call(method, url, body) {
   const res = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -165,6 +169,8 @@ function writeHash() {
   if (state.view !== "images") p.set("view", state.view);
   if (state.mode !== "separate") p.set("mode", state.mode);
   if (state.source !== "deck") p.set("source", state.source);
+  if (state.source === "treatments" && state.trSet) p.set("set", state.trSet);
+  if (state.source === "treatments" && state.trSel.length) p.set("tr", state.trSel.join(","));
   history.replaceState(null, "", "#" + p);
 }
 function readHash() {
@@ -172,7 +178,9 @@ function readHash() {
   state.open = (p.get("open") || "").split(",").filter(Boolean);
   state.view = p.get("view") === "names" ? "names" : "images";
   state.mode = ["and", "or"].includes(p.get("mode")) ? p.get("mode") : "separate";
-  state.source = ["collection", "overview", "edhrec"].includes(p.get("source")) ? p.get("source") : "deck";
+  state.source = ["collection", "overview", "edhrec", "treatments"].includes(p.get("source")) ? p.get("source") : "deck";
+  if (p.get("set")) state.trSet = p.get("set").toLowerCase();
+  state.trSel = (p.get("tr") || "").split(",").filter(Boolean);
   return p.get("deck");
 }
 
@@ -210,7 +218,7 @@ async function fetchCollection() {
 }
 
 function render() {
-  $("#edhrec").hidden = true;
+  $("#edhrec").hidden = $("#treatments").hidden = true;
   $("#app").hidden = $("#sourcebar").hidden = !state.deck?.data;
   if (!state.deck?.data) { hideLoading(); return; }
   if (state.source === "collection" && !state.coll) {
@@ -222,6 +230,7 @@ function render() {
   }
   if (state.source !== "collection" || state.coll) $("#loading").hidden = true;
   if (state.source === "edhrec") { renderEdhrecTab(); return; }
+  if (state.source === "treatments") { renderTreatmentsTab(); return; }
   const d = data();
   state.open = state.open.filter(tagByKey);
   for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === state.source);
@@ -323,6 +332,170 @@ function renderEdhrecGroups() {
     : [["Alle Karten", itemsOf(cards)]]
   ).filter(([, items]) => items.length).map(([label, items]) => panel(label, items, null, true));
   $("#ed-groups").replaceChildren(...(groups.length ? groups : [h("p", { class: "muted" }, "Keine Karten für diesen Filter.")]));
+}
+
+// ---------- Treatments eines Sets: Varianten mit Cardmarket-Preisen, optional mit Besitz ----------
+const eur = (v) => (v == null ? "–" : v.toLocaleString("de-DE", { style: "currency", currency: "EUR" }));
+const TR_ALL = "all";
+
+function trNote(text, kind = "") {
+  const note = $("#tr-note");
+  if (kind === "busy") note.replaceChildren(h("progress"), h("p", {}, text));
+  else note.replaceChildren(h("span", { class: kind }, text));
+}
+
+async function loadSets() {
+  if (state.trSets) return;
+  state.trSets = [];  // verhindert doppelte Abfragen, auch bei einem Fehler
+  try {
+    state.trSets = (await call("GET", "/api/sets")).sets;
+    $("#tr-set-list").replaceChildren(...state.trSets.map((s) =>
+      h("option", { value: s.code, label: `${s.name} · ${s.released.slice(0, 4)}` })));
+  } catch (e) { trNote(e.message, "err"); }
+}
+
+// Eingabe wie `blb`, `Bloomburrow` oder `Bloomburrow (blb)` -> Set-Code
+function resolveSet(text) {
+  const t = text.trim().toLowerCase();
+  const inParens = t.match(/\(([a-z0-9]{2,6})\)\s*$/);
+  const sets = state.trSets || [];
+  return sets.find((s) => s.code === t)?.code || sets.find((s) => s.name.toLowerCase() === t)?.code || inParens?.[1] || t;
+}
+
+async function loadTreatments(refresh = false) {
+  if (state.trLoading) return;
+  state.trLoading = true; state.trError = "";
+  const code = state.trSet, owned = state.trOwned;
+  $("#tr-summary").replaceChildren(); $("#tr-panels").replaceChildren();
+  trNote("Drucke werden bei Scryfall geholt und mit den Cardmarket-Preisen verknüpft … (beim ersten Mal kann das etwas dauern)", "busy");
+  try {
+    const q = [refresh && "refresh=1", owned && "owned=1"].filter(Boolean).join("&");
+    const res = await call("GET", `/api/sets/${encodeURIComponent(code)}/treatments${q ? "?" + q : ""}`);
+    if (state.trSet === code) state.trData = res;
+  } catch (e) {
+    state.trError = e.message;
+  }
+  state.trLoading = false;
+  render();
+}
+
+function renderTreatmentsTab() {
+  for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === "treatments");
+  $("#colors-label").hidden = true;
+  $("#app").hidden = false;
+  $("#app").classList.add("overview");
+  $("aside").hidden = $("#cards").hidden = $("#overview").hidden = true;
+  $("#treatments").hidden = false;
+  if (!$("#status").style.color) status("");
+  loadSets();
+  if (document.activeElement !== $("#tr-set")) $("#tr-set").value = state.trSet;
+  $("#tr-owned").checked = state.trOwned;
+  $("#tr-filter").value = state.trFilter; $("#tr-filter").disabled = !state.trOwned;
+  $("#tr-finish").value = state.trFinish; $("#tr-rarity").value = state.trRarity; $("#tr-sort").value = state.trSort;
+  for (const b of document.querySelectorAll("#tr-view button")) b.setAttribute("aria-pressed", b.dataset.view === state.view);
+  $("#tr-refresh").hidden = !state.trSet;
+  $("#tr-info").textContent = "";
+  if (state.trLoading) return;
+  if (!state.trSet) {
+    trNote("Wähle ein Set (Code wie „blb“ oder Name) und klicke auf „Laden“.", "");
+    $("#tr-summary").replaceChildren(); $("#tr-panels").replaceChildren(); return;
+  }
+  const d = state.trData;
+  if (!d || d.set.code !== state.trSet || (state.trOwned && !d.owned_known)) {
+    if (state.trError) { trNote(state.trError, "err"); $("#tr-summary").replaceChildren(); $("#tr-panels").replaceChildren(); return; }
+    loadTreatments(); return;
+  }
+  $("#tr-info").textContent = `${d.set.name} (${d.set.code.toUpperCase()}) · ${d.cards.length} Drucke · Cardmarket-Preise vom ${new Date(d.price_date).toLocaleDateString("de-DE")}`;
+  trNote("Preise: Cardmarket-Trend des Drucks" + (state.trFinish === "default" ? " (Non-Foil, bei Drucken nur als Foil der Foil-Preis, Zusatz „F“)." : state.trFinish === "foil" ? ", Foil (Zusatz „F“)." : state.trFinish === "both" ? ", Non-Foil und Foil („F“) nebeneinander (Sortierung nach Non-Foil)." : ", Non-Foil.") + " Sortierung und Summen beziehen sich auf die gefilterten Karten.", "muted");
+  renderTreatments();
+}
+
+// Preis nach gewählter Ausführung: "default" = Non-Foil, bei Foil-only-Drucken Foil
+// "both" zeigt beide Ausführungen; Sortierung und Standardpreis wie "default"
+function trPrice(c, finish = state.trFinish) {
+  const plain = c.price && !c.price.foil ? c.price : null;
+  const foil = c.price?.foil ? c.price : c.price_foil;
+  return finish === "foil" ? foil : finish === "plain" ? plain : c.price;
+}
+const trFinishes = () => (state.trFinish === "both" ? ["plain", "foil"] : [state.trFinish]);
+const trMoney = (p) => `${eur(p.trend)}${p.foil ? " F" : ""}`;
+function trBadge(c) {
+  if (state.trFinish !== "both") return trPrice(c) ? trMoney(trPrice(c)) : trNoPrice();
+  const [plain, foil] = [trPrice(c, "plain"), trPrice(c, "foil")];
+  return [plain && trMoney(plain), foil && trMoney(foil)].filter(Boolean).join(" · ") || "kein Preis";
+}
+const trNoPrice = () => (state.trFinish === "foil" ? "kein Foil" : state.trFinish === "plain" ? "kein Non-Foil" : "kein Preis");
+
+async function saveTrHidden(keys) {
+  state.trHidden = keys;
+  renderTreatments();
+  try { await call("PUT", "/api/treatments/blacklist", { keys }); } catch (e) { status(e.message, true); }
+}
+
+const trUseOwned = () => state.trOwned && state.trData?.owned_known;
+
+function trVisible(c) {
+  if (state.trRarity !== "all" && c.rarity !== state.trRarity) return false;
+  if (trUseOwned()) {
+    if (state.trFilter === "missing") return c.owned.print === 0;
+    if (state.trFilter === "missing-any") return c.owned.any === 0;
+    if (state.trFilter === "owned") return c.owned.print > 0;
+  }
+  return true;
+}
+
+function trItems(cards) {
+  const price = (c) => trPrice(c)?.trend ?? -1;
+  const by = state.trSort === "number" ? (a, b) => a.number.localeCompare(b.number, "de", { numeric: true })
+    : state.trSort === "name" ? (a, b) => a.name.localeCompare(b.name) || a.number.localeCompare(b.number, "de", { numeric: true })
+    : (a, b) => price(b) - price(a) || a.name.localeCompare(b.name);
+  return [...cards].sort(by).map((c) => ({
+    id: c.id, direct: true,
+    badge: trBadge(c),
+    inDeck: trUseOwned() && c.owned.print > 0,
+    mark: !trUseOwned() ? "" : c.owned.print > 0 ? `Besitz ×${c.owned.print}` : c.owned.any > 0 ? `Andere Version ×${c.owned.any}` : "",
+  }));
+}
+
+function renderTreatments() {
+  const d = state.trData;
+  const hiddenRows = d.treatments.filter((t) => state.trHidden.includes(t.key));
+  const rows = [{ key: TR_ALL, label: "Alle Drucke", cards: d.cards.filter(trVisible) },
+    ...d.treatments.filter((t) => !state.trHidden.includes(t.key)).map((t) => ({ key: t.key, label: t.label, cards: d.cards.filter((c) => trVisible(c) && c.treatments.includes(t.key)) }))]
+    .filter((r) => r.cards.length || r.key === TR_ALL);
+  state.trSel = state.trSel.filter((k) => rows.some((r) => r.key === k));
+  const toggle = (key) => {
+    const i = state.trSel.indexOf(key);
+    if (i >= 0) state.trSel.splice(i, 1); else state.trSel.push(key);
+    writeHash(); renderTreatments();
+  };
+  const both = state.trFinish === "both";
+  const cols = ["Treatment", "Karten", ...trFinishes().flatMap((f) => ["Günstigste", "Teuerste", "Summe (Trend)"].map((c) => (both ? `${c} ${f === "foil" ? "Foil" : "Non-Foil"}` : c))),
+    ...(trUseOwned() ? ["Besitz (Druck)"] : [])];
+  const body = rows.map((r) => {
+    const priceCells = trFinishes().flatMap((f) => {
+      const prices = r.cards.map((c) => trPrice(c, f)?.trend).filter((p) => p != null);
+      const sum = prices.reduce((a, b) => a + b, 0);
+      return [prices.length ? Math.min(...prices) : null, prices.length ? Math.max(...prices) : null, prices.length ? sum : null]
+        .map((v) => h("td", { class: "num" }, eur(v)));
+    });
+    const owned = r.cards.filter((c) => c.owned?.print > 0).length;
+    return h("tr", { tabindex: 0, role: "button", "aria-pressed": state.trSel.includes(r.key), onclick: () => toggle(r.key),
+      onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(r.key); } } },
+      h("td", {}, r.label), h("td", { class: "num" }, r.cards.length), priceCells,
+      trUseOwned() && h("td", { class: "num" }, `${owned} / ${r.cards.length}`),
+      h("td", { class: "trhide" }, r.key !== TR_ALL && h("button", { type: "button", title: "Dieses Treatment ausblenden (in allen Sets)",
+        onclick: (e) => { e.stopPropagation(); saveTrHidden([...state.trHidden, r.key]); } }, "⊘")));
+  });
+  $("#tr-summary").replaceChildren(h("table", { class: "tr-table" },
+    h("thead", {}, h("tr", {}, cols.map((c, i) => h("th", { class: i ? "num" : "" }, c)), h("th", {}))), h("tbody", {}, body)),
+    ...(hiddenRows.length ? [h("details", { class: "tr-hidden" }, h("summary", { class: "muted" }, `Ausgeblendet (${hiddenRows.length})`),
+      h("div", { class: "chips" }, hiddenRows.map((t) => h("button", { class: "chip", type: "button", title: "Wieder einblenden",
+        onclick: () => saveTrHidden(state.trHidden.filter((k) => k !== t.key)) }, `＋ ${t.label}`))))] : []),
+    ...(state.trSel.length ? [] : [h("p", { class: "muted" }, "Treatment anklicken, um seine Karten zu sehen.")]));
+  const panels = state.trSel.map((k) => rows.find((r) => r.key === k))
+    .map((r) => panel(`${r.label}`, trItems(r.cards), null, true, () => toggle(r.key)));
+  $("#tr-panels").replaceChildren(...panels);
 }
 
 // ---------- Übersicht: Kategorien, Typen, Manakurve ----------
@@ -492,7 +665,7 @@ function renderPanels() {
   }
 }
 
-function panel(title, items, tag, keepOrder = false) {
+function panel(title, items, tag, keepOrder = false, onClose = null) {
   const copies = items.reduce((n, c) => n + data().cards[c.id].copies, 0);
   const inDeck = tag && state.source === "collection" ? state.deck.data.tags.find((t) => key(t) === key(tag)) : null;
   const el = h("details", { class: "panel", open: true },
@@ -501,7 +674,8 @@ function panel(title, items, tag, keepOrder = false) {
       h("span", { class: "sub" }, `${copies} Karten` + (inDeck !== null ? ` · im Deck: ${inDeck ? inDeck.count : 0}` : "")),
       h("button", { class: "exp", type: "button", title: "Karten als Textliste für den Moxfield-Import",
         onclick: (e) => { e.preventDefault(); e.stopPropagation(); exportCards(title, items); } }, "Exportieren"),
-      tag && h("button", { class: "x", type: "button", "aria-label": "Schließen", onclick: (e) => { e.preventDefault(); toggleTag(key(tag)); } }, "×")),
+      (tag || onClose) && h("button", { class: "x", type: "button", "aria-label": "Schließen", title: "Schließen",
+        onclick: (e) => { e.preventDefault(); onClose ? onClose() : toggleTag(key(tag)); } }, "×")),
     state.view === "images" ? grid(items, keepOrder) : names(items, keepOrder));
   return el;
 }
@@ -510,8 +684,10 @@ function panel(title, items, tag, keepOrder = false) {
 function exportCards(title, items) {
   const cards = data().cards;
   // Deck: echte Anzahl. Sammlung: je 1, denn du wählst Kandidaten zum Hinzufügen.
-  const lines = items.map((c) => cards[c.id]).sort((a, b) => a.name.localeCompare(b.name))
-    .map((c) => `${state.source === "collection" ? 1 : c.copies} ${c.name}`);
+  // Treatments: derselbe Name kann in mehreren Drucken vorkommen, er steht nur einmal in der Liste.
+  const unique = state.source === "treatments" ? [...new Map(items.map((c) => [cards[c.id].name, cards[c.id]])).values()] : items.map((c) => cards[c.id]);
+  const lines = unique.sort((a, b) => a.name.localeCompare(b.name))
+    .map((c) => `${state.source === "collection" || state.source === "treatments" ? 1 : c.copies} ${c.name}`);
   $("#export-title").textContent = `Export: ${title}`;
   $("#export-info").textContent = `${lines.length} Karten. In Moxfield beim Deck „Import“ bzw. „Bulk Edit“ wählen und einfügen.`;
   $("#export-text").value = lines.join("\n") + "\n";
@@ -568,7 +744,7 @@ function hoverPreview(el, card) {
 
 // Karte im Dialog. `ctx`: {ds, where} für Karten aus dem Deck / der Sammlung (Tags anklickbar),
 // {external: {direct, inherited}} für beliebige Karten von Scryfall (Tags verlinken dorthin).
-function showDetail(card, ctx = { ds: data(), where: ["collection", "edhrec"].includes(state.source) ? state.source : "deck" }) {
+function showDetail(card, ctx = { ds: data(), where: ["collection", "edhrec", "treatments"].includes(state.source) ? state.source : "deck" }) {
   $("#preview").hidden = true;
   const dlg = $("#detail");
   let back = false;
@@ -587,8 +763,11 @@ function showDetail(card, ctx = { ds: data(), where: ["collection", "edhrec"].in
   dlg.querySelector("a").href = card.scryfall_uri;
   $("#detail-mox").href = moxfieldUrl(card);
 
+  const extra = $("#detail-extra");
+  extra.replaceChildren(...(ctx.where === "treatments" ? treatmentDetail(card) : []));
   const groups = ctx.external
     ? { direct: ctx.external.direct, inherited: ctx.external.inherited }
+    : ctx.where === "treatments" ? { direct: [], inherited: [] }
     : Object.fromEntries(["direct", "inherited"].map((kind) => [kind,
         ctx.ds.tags.filter((t) => t.kind === kind && t.cards.some((c) => c.id === card.id)).map((t) => ({ slug: t.slug, label: t.label }))]));
   const chip = (kind, t) => ctx.external || ctx.where === "edhrec"
@@ -602,6 +781,7 @@ function showDetail(card, ctx = { ds: data(), where: ["collection", "edhrec"].in
         } }, t.label);
   const box = $("#detail-tags");
   box.replaceChildren();
+  if (ctx.where === "treatments") { dlg.showModal(); return; }
   for (const [kind, title] of [["direct", "Tags"], ["inherited", "Oberkategorien"]]) {
     const list = groups[kind];
     const shown = list.filter((t) => !hiddenBy(t.slug)), hidden = list.filter((t) => hiddenBy(t.slug));
@@ -610,6 +790,17 @@ function showDetail(card, ctx = { ds: data(), where: ["collection", "edhrec"].in
       hidden.length ? h("details", {}, h("summary", {}, `Ausgeblendet (${hidden.length})`), h("div", { class: "chips" }, hidden.map((t) => chip(kind, t)))) : null);
   }
   dlg.showModal();
+}
+
+function treatmentDetail(card) {
+  const labels = new Map(state.trData.treatments.map((t) => [t.key, t.label]));
+  const money = (p) => (p ? `Trend ${eur(p.trend)} · ab ${eur(p.low)}` : null);
+  const lines = [`Nr. ${card.number} · ${card.rarity} · ${card.treatments.map((k) => labels.get(k) || k).join(", ")}`,
+    card.price ? `Cardmarket${card.price.foil ? " (Foil)" : ""}: ${money(card.price)}` : "Kein Cardmarket-Preis bekannt.",
+    card.price_foil && `Cardmarket (Foil): ${money(card.price_foil)}`,
+    card.owned && (card.owned.print ? `Besitz: ${card.owned.print}× dieser Druck` : card.owned.any ? `Besitz: ${card.owned.any}× in einem anderen Druck` : "Besitz: nicht in der Sammlung")];
+  return [...lines.filter(Boolean).map((l) => h("p", {}, l)),
+    card.cardmarket_uri && h("p", {}, h("a", { href: card.cardmarket_uri, target: "_blank", rel: "noopener" }, "Bei Cardmarket"))];
 }
 
 // ---------- Kartensuche: erst Deck und Sammlung, sonst bei Scryfall ----------
@@ -702,6 +893,25 @@ async function init() {
   };
   $("#ed-filter").onchange = (e) => { state.edFilter = e.target.value; render(); };
   for (const b of document.querySelectorAll("#ed-view button")) b.onclick = () => { state.view = b.dataset.view; writeHash(); render(); };
+  const trGo = () => {
+    state.trSet = resolveSet($("#tr-set").value); state.trSel = []; state.trData = null; state.trError = "";
+    try { localStorage.setItem("mtg-utils.trSet", state.trSet); } catch {}
+    writeHash(); render();
+  };
+  $("#tr-load").onclick = trGo;
+  $("#tr-set").onkeydown = (e) => { if (e.key === "Enter") trGo(); };
+  $("#tr-refresh").onclick = () => { state.trData = null; loadTreatments(true); };
+  $("#tr-owned").onchange = (e) => {
+    state.trOwned = e.target.checked;
+    try { localStorage.setItem("mtg-utils.trOwned", state.trOwned ? "1" : "0"); } catch {}
+    if (!state.trOwned) state.trFilter = "all";
+    state.trError = ""; render();
+  };
+  $("#tr-filter").onchange = (e) => { state.trFilter = e.target.value; render(); };
+  $("#tr-rarity").onchange = (e) => { state.trRarity = e.target.value; render(); };
+  $("#tr-finish").onchange = (e) => { state.trFinish = e.target.value; render(); };
+  $("#tr-sort").onchange = (e) => { state.trSort = e.target.value; render(); };
+  for (const b of document.querySelectorAll("#tr-view button")) b.onclick = () => { state.view = b.dataset.view; writeHash(); render(); };
   $("#edit-categories").onclick = openCategories;
   $("#categories-close").onclick = () => $("#categories").close();
   $("#cat-add").onclick = () => $("#cat-table tbody").append(catEditRow());
@@ -710,6 +920,19 @@ async function init() {
   for (const b of document.querySelectorAll("#source-seg button")) b.onclick = () => {
     state.source = b.dataset.source; state.search = ""; $("#tag-search").value = "";
     $("#status").style.color = ""; status(""); writeHash(); render();
+  };
+  $("#collection-file").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    status("Sammlung wird hochgeladen …");
+    try {
+      const res = await call("PUT", "/api/collection", { text: await file.text() });
+      state.coll = null; state.edhrec = null;
+      status(`Sammlung aktualisiert: ${res.cards} Karten aus ${res.source}`);
+      $("#status").style.color = "";
+      if (state.deck?.data) render();
+    } catch (err) { status(err.message, true); }
   };
   $("#colors-only").onchange = (e) => { state.collRestricted = e.target.checked; state.coll = null; render(); };
   $("#export-all").onclick = () => exportCards(state.source === "collection" ? "Sammlung ohne Deck" : state.deck.name, allItems());
@@ -749,6 +972,7 @@ async function init() {
   };
 
   const wanted = readHash();
+  try { state.trHidden = (await call("GET", "/api/treatments/blacklist")).keys; } catch { /* optional */ }
   try {
     const [bl, list] = await Promise.all([call("GET", "/api/blacklist"), call("GET", "/api/decks")]);
     state.globalList = bl.patterns; state.decks = list.decks;

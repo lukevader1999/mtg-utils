@@ -76,7 +76,8 @@ def parse_price_guide(data: Any) -> PriceGuide:
         raise MtgUtilsError("Price Guide: Felder 'low' und 'trend' fehlen.")
     try:
         prices = {
-            e["idProduct"]: ProductPrice(e.get("low"), e.get("trend")) for e in entries
+            e["idProduct"]: ProductPrice(e.get("low"), e.get("trend"), e.get("low-foil"), e.get("trend-foil"))
+            for e in entries
         }
     except (KeyError, TypeError, AttributeError):
         raise MtgUtilsError("Price Guide: Eintrag ohne 'idProduct'.") from None

@@ -12,6 +12,8 @@ from .. import edhrec as edhrec_source
 from ..collection.models import Collection
 from ..deck import config as deck_config
 from ..errors import MtgUtilsError
+from ..prices.models import PriceGuide
+from ..sets import SetStore, check_code
 from ..tags.index import TagIndex
 from . import api, config
 from .api import Fetch
@@ -89,8 +91,12 @@ class App:
         collection: Callable[[], tuple[str, Collection]] | None = None,
         named: Callable[[str], Card] = card_search.fetch_named,
         edhrec: edhrec_source.EdhrecStore | None = None,
+        sets: SetStore | None = None,
+        prices: Callable[[bool], PriceGuide] | None = None,
     ) -> None:
-        self.edhrec = edhrec
+        self.edhrec, self.sets, self.prices = edhrec, sets, prices
+        self.collection_prints = getattr(collection, "prints", None)
+        self.save_collection = getattr(collection, "save", None)
         self.index, self.lookup, self.store, self.collection = index, lookup, store, collection
         self.named = functools.lru_cache(maxsize=256)(named)
 
@@ -208,6 +214,48 @@ class App:
                     "owned_known": owned is not None,
                     "data": data,
                 }
+            case ["treatments", "blacklist"]:
+                if method == "PUT":
+                    value = body.get("keys") if isinstance(body, dict) else None
+                    self.store.set_treatment_blacklist(_patterns(value))
+                if method in ("GET", "PUT"):
+                    return 200, {"keys": self.store.treatment_blacklist()}
+            case ["sets"] if method == "GET":
+                if self.sets is None:
+                    raise HttpError(400, "Sets sind nicht konfiguriert.")
+                found = self.sets.sets(refresh=query.get("refresh") == ["1"])
+                return 200, {"sets": [
+                    {"code": s.code, "name": s.name, "released": s.released, "type": s.kind, "count": s.count}
+                    for s in found]}
+            case ["sets", code, "treatments"] if method == "GET":
+                if self.sets is None or self.prices is None:
+                    raise HttpError(400, "Treatments sind nicht konfiguriert.")
+                code, refresh = check_code(code), query.get("refresh") == ["1"]
+                fetched, prints = self.sets.prints(code, refresh=refresh)
+                if not prints:
+                    raise HttpError(404, f"Keine Karten für das Set '{code}'.")
+                info = next((s for s in self.sets.sets() if s.code == code), None)
+                guide = self.prices(refresh)
+                if query.get("owned") == ["1"]:
+                    if self.collection_prints is None:
+                        raise HttpError(400, "Keine Sammlung konfiguriert.")
+                    owned_prints = self.collection_prints()[1]
+                    owned_names = self.collection()[1] if self.collection else Collection()
+                    data = api.build_treatments(info, code, fetched, prints, guide, owned_prints, owned_names)
+                else:
+                    data = api.build_treatments(info, code, fetched, prints, guide)
+                return 200, data
+            case ["collection"]:
+                if method == "GET":
+                    if self.collection is None:
+                        raise HttpError(400, "Keine Sammlung konfiguriert.")
+                    name, owned = self.collection()
+                    return 200, {"source": name, "cards": sum(owned.counts.values())}
+                if method == "PUT":
+                    if self.save_collection is None:
+                        raise HttpError(400, "Hochladen ist nicht möglich.")
+                    name, owned = self.save_collection(_text(body, "text", required=True) or "")
+                    return 200, {"source": name, "cards": sum(owned.counts.values())}
             case ["card"]:
                 if method == "GET":
                     text = (query.get("name") or [""])[0].strip()

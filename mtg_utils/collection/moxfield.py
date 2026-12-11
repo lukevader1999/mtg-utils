@@ -9,6 +9,29 @@ from . import config
 from .models import Collection
 
 
+def parse_prints(text: str, include_proxies: bool = False) -> dict[tuple[str, str], int]:
+    """Anzahl je Druck (Edition, Collector Number); Foil und Sprache zählen zusammen.
+
+    Zeilen ohne Edition oder Nummer fehlen. Führende Nullen der Nummer entfallen.
+    """
+    reader = csv.DictReader(io.StringIO(text.removeprefix(BOM)))
+    prints: dict[tuple[str, str], int] = {}
+    for row in reader:
+        edition = (row.get(config.MOXFIELD_EDITION) or "").strip().lower()
+        number = print_number(row.get(config.MOXFIELD_NUMBER) or "")
+        count = (row.get(config.MOXFIELD_COUNT) or "").strip()
+        proxy = (row.get(config.MOXFIELD_PROXY) or "").strip().lower() == "true"
+        if edition and number and count.isdecimal() and (include_proxies or not proxy):
+            prints[(edition, number)] = prints.get((edition, number), 0) + int(count)
+    return prints
+
+
+def print_number(value: str) -> str:
+    """Collector Number ohne Leerraum und führende Nullen."""
+    value = value.strip()
+    return value.lstrip("0") or ("0" if value else "")
+
+
 def parse(text: str, include_proxies: bool = False) -> Collection:
     reader = csv.DictReader(io.StringIO(text.removeprefix(BOM)))
     columns = reader.fieldnames or []

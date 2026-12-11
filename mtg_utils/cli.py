@@ -30,7 +30,8 @@ from .prices.models import Stats as PriceStats
 from .tags import bulk as tags_bulk
 from .web.app import App as WebApp
 from .web.lookup import CardLookup
-from .web.source import CollectionSource
+from .sets import SetStore
+from .web.source import CollectionSource, PriceSource
 from .web.store import Store
 from .web import config as web_config
 from .web.server import WebServer
@@ -328,6 +329,8 @@ def run_serve(args: argparse.Namespace) -> None:
         app = WebApp(
             index, lookup, Store(args.data_dir), CollectionSource(args.collection),
             edhrec=EdhrecStore(args.data_dir / web_config.EDHREC_DIR),
+            sets=SetStore(cache.CACHE_DIR / web_config.SETS_DIR),
+            prices=PriceSource(args.refresh),
         )
         server = WebServer((args.host, args.port), app)
     except OSError as error:

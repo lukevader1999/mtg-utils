@@ -72,6 +72,11 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
 | `DELETE /api/decks/<id>` | löscht |
 | `GET /api/decks/<id>/collection[?all=1]` | Karten der Sammlung, die nicht im Deck stehen, im Format von `data` plus `source` (Dateiname) und `restricted` |
 | `GET /api/decks/<id>/edhrec[?refresh=1]` | EDHREC-Karten des Commanders des Decks im Format von `data` (je Karte zusätzlich `group`, `lift`, `synergy`, `inclusion`, `num_decks`, `in_deck`, `owned`), plus `commander`, `slug`, `fetched`, `stale`, `error`, `decks`, `owned_known`; ohne Commander `400` |
+| `GET /api/collection` | `{source, cards}`: aktuelle Sammlung (Dateiname, Anzahl Karten); ohne Sammlung `400` |
+| `PUT /api/collection` | `{text}`: Moxfield-CSV (bis 20 MB) prüfen und als `data/moxfield-<Zeitstempel>.csv` ablegen; sie ist ab dann die aktuelle Sammlung (auch bei `--collection`). Antwort wie `GET`; ungültige CSV: `400` |
+| `GET /api/sets[?refresh=1]` | `{sets: [{code, name, released, type, count}]}`: alle Papier-Sets (ohne digitale, Token, Memorabilia), neueste zuerst; Zwischenspeicher 24 h |
+| `GET /api/sets/<code>/treatments[?owned=1][&refresh=1]` | Alle Drucke des Sets (jede Variante einzeln) im Format von `data` (`cards`, je Karte `copies` = 1) mit `number`, `rarity`, `treatments` (Schlüssel), `finishes`, `price`, `price_foil`, `cardmarket_uri`; dazu `set {code, name, released}`, `treatments [{key, label, count}]`, `price_date`, `fetched`, `owned_known`. Mit `owned=1` hat jede Karte `owned {print, any}`: Anzahl genau dieses Drucks (Edition + Collector Number) und der Karte in irgendeinem Druck. Ungültiger Code `400`, Set ohne Karten `404` |
+| `GET /api/treatments/blacklist`, `PUT` | `{keys: [...]}`: in der Treatments-Tabelle ausgeblendete Treatments (Schlüssel, für alle Sets); `PUT` mit `{keys}` ersetzt die Liste; gespeichert in `treatment_blacklist.json` |
 | `GET /api/card?name=<text>` | Eine beliebige Karte nach (unscharfem) Namen bei Scryfall (`cards/named?fuzzy=`), im Kartenformat von `data` ohne `id`/`copies`, plus `direct` und `inherited` (Tags `{slug, label}`); Treffer werden zwischengespeichert; unbekannt oder mehrdeutig: `400` |
 | `GET /api/blacklist` | `{patterns, default, customized}` |
 | `PUT /api/blacklist` | `{patterns: [...]}` setzt die Liste, `null` stellt den Standard wieder her |
@@ -123,6 +128,13 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
   Scryfall; die erste Abfrage ohne Zwischenspeicher dauert bei großen Sammlungen (ca. 1400 Karten:
   rund 50 s, wegen Scryfalls Abständen), danach, auch nach einem Neustart, unter 1 s.
   Ohne Sammlung: Fehler 400 mit Hinweis.
+- **Sammlung aktualisieren:** In der Kopfzeile öffnet „Collection bei Moxfield“ die Moxfield-Collection
+  (`https://moxfield.com/collection`, neuer Tab); dort per Export die CSV laden. „Sammlung hochladen“
+  schickt sie an `PUT /api/collection`; Sammlung und EDHREC-Besitzstatus werden danach neu geladen.
+  Gespeichert wird als neue Datei mit Zeitstempel im Ordner `data/` (in `.gitignore`); ältere Exporte
+  bleiben unverändert liegen und werden nie gelöscht. Da immer die neueste CSV zählt, gilt die
+  hochgeladene danach; eine mit `--collection` gesetzte Datei wird für die laufende Sitzung ersetzt.
+  Geprüft wird wie beim Lesen (Spalten `Count`, `Name`, mindestens eine Karte), sonst wird nichts gespeichert.
 - `GET /` und `GET /static/...` liefern die Oberfläche aus `mtg_utils/web/static/`.
 
 ## 5. Oberfläche
@@ -176,7 +188,24 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   „Alle Karten“ um, ebenfalls nach der gewählten Sortierung. Bilder oder Namen, Exportieren je Gruppe, Kartendialog (Tags verlinken dort zu Scryfall). Hinweis
   mit Datum, wenn EDHREC nicht antwortet und gespeicherte Daten gelten. Nur dieser Reiter, der
   Lift ist (noch) nicht in den anderen Ansichten verfügbar.
-- **Sammlung ohne Deck:** Umschalter „Deck / Sammlung ohne Deck / Übersicht / EDHREC“ über der Ansicht. Dieselbe
+- **Treatments-Reiter:** Set wählen (Code oder Name, Vorschlagsliste aus `/api/sets`, die letzte Wahl
+  merkt sich der Browser) und „Laden“. Eine Tabelle zeigt je Treatment (Showcase, Extended Art,
+  Borderless, Full Art, Inverted, Etched, Surge Foil, Serialized …) Anzahl, günstigste und teuerste
+  Karte und die Summe der Trendpreise; ein Klick klappt die Karten des Treatments mit Bildern auf
+  (mehrere gleichzeitig, „Alle Drucke“ zeigt das ganze Set). Ein Druck kann mehrere Treatments haben und steht dann in
+  jedem. Treatments entstehen aus `frame_effects`, `border_color`, `full_art`, `textless`, `finishes` und
+  `promo_types` (Zuordnung und Namen in `treatments.py`; unbekannte `promo_types` erscheinen mit ihrem
+  Namen, `boosterfun` zählt nicht). Preise sind Cardmarket-Preise (Price Guide, Verknüpfung über die
+  `cardmarket_id` des Drucks bei Scryfall, nicht über den Namen, damit jede Variante ihren eigenen Preis
+  hat): Trend und niedrigster Preis; bei Drucken, die es nur als Foil gibt, der Foil-Preis (Markierung „F“),
+  sonst zusätzlich der Foil-Preis im Detail. Preise <= 0 gelten als fehlend. Der Umschalter „Preis“ (Standard / nur Non-Foil / nur Foil / beide) bestimmt, welche Ausführung Karte, Sortierung und Summen zeigen; Karten ohne diese Ausführung zeigen „kein Foil“ bzw. „kein Non-Foil“ und zählen nicht in die Summe. Bei „beide“ steht an der Karte „Non-Foil · F Foil“, die Tabelle hat die Spalten Günstigste/Teuerste/Summe je Ausführung, sortiert wird nach dem Standardpreis. Filter: Seltenheit, Sortierung
+  (Preis, Nummer, Name). **Besitz abgleichen** (Haken, standardmäßig aus) lädt die Sammlung dazu: jede Karte
+  zeigt „Besitz ×n“ (genau dieser Druck) oder „Andere Version ×n“; Filter „fehlt (dieser Druck)“,
+  „fehlt (in jedem Druck)“, „vorhanden“. Der Abgleich nutzt Edition und Collector Number der Moxfield-CSV
+  (führende Nullen egal) und braucht keine Scryfall-Abfragen. „Exportieren“ nennt jede Karte einmal (`1 Name`),
+  z. B. für Cardmarket-Wants. Die Drucke eines Sets liegen 24 Stunden in `.cache/sets/`. Jedes geöffnete Treatment hat ein „×“ zum Schließen. Je Zeile blendet „⊘“ (beim Überfahren) das Treatment in der Tabelle aus (Anzeige-Blacklist für alle Sets, auf dem Server gespeichert); unter der Tabelle stellt „Ausgeblendet (n)“ es wieder her. Die Karten bleiben in „Alle Drucke“. Der Reiter braucht
+  wie alle ein geladenes Deck. An Scryfall geht nur der Set-Code.
+- **Sammlung ohne Deck:** Umschalter „Deck / Sammlung ohne Deck / Übersicht / EDHREC / Treatments“ über der Ansicht. Dieselbe
   Tag-Ansicht (Akkordeon, Bilder, Blacklist, UND/ODER) für die Karten, die du besitzt, aber
   nicht im Deck hast. Ein Haken „nur Farbidentität des Decks“ (Standard an) begrenzt auf spielbare
   Karten. Die Tag-Überschrift zeigt zusätzlich, wie viele Karten dieses Tags schon im Deck sind.
@@ -209,9 +238,10 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
       api.py      Deck-Auswertung zu JSON (ohne HTTP, ohne Netzwerk)
       store.py    Speicher: Decks und Blacklist als JSON-Dateien
       app.py      Routen: (Methode, Pfad, Inhalt) -> (Status, JSON), ohne HTTP
-      (edhrec.py liegt im Paketstamm: EDHREC-Seiten, Parser, dauerhafter Speicher)
+      (edhrec.py liegt im Paketstamm: EDHREC-Seiten, Parser, dauerhafter Speicher;
+       sets.py: Sets und Drucke bei Scryfall mit Zwischenspeicher; treatments.py: Treatments eines Drucks)
       lookup.py   Kartenabfrage bei Scryfall mit Zwischenspeicher (Speicher und `.cache/`)
-      source.py   Sammlung: neuester Moxfield-Export, mit Zwischenspeicher je Dateiänderung
+      source.py   Sammlung: neuester Moxfield-Export, mit Zwischenspeicher je Dateiänderung; Cardmarket-Preisliste
       server.py   HTTP-Schicht (`http.server`), Größenlimit, statische Dateien
       static/     index.html, app.js, style.css
 - `api.py` ruft `deck/count.py`, `tags` und `cards` auf und ändert diese nicht, außer dass

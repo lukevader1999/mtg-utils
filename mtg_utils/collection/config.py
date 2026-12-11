@@ -8,4 +8,6 @@ DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 # Moxfield-Export (Collection -> Export als CSV)
 MOXFIELD_COUNT = "Count"
 MOXFIELD_NAME = "Name"
+MOXFIELD_EDITION = "Edition"
+MOXFIELD_NUMBER = "Collector Number"
 MOXFIELD_PROXY = "Proxy"  # optional; "True" zählt nicht als Besitz

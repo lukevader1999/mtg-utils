@@ -53,7 +53,8 @@ class _Handler(BaseHTTPRequestHandler):
         except ValueError:
             self._error(411, "Content-Length fehlt.")
             return ...
-        if length > config.MAX_BODY_BYTES:
+        limit = config.MAX_UPLOAD_BYTES if unquote(urlsplit(self.path).path) == "/api/collection" else config.MAX_BODY_BYTES
+        if length > limit:
             self._error(413, "Anfrage zu groß.")
             return ...
         try:

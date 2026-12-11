@@ -13,7 +13,7 @@ Utilities gilt. Die fachlichen Regeln stehen je Utility in einer eigenen Datei.
 | `missing` | Fehlende Rares/Mythics eines Sets aus der Moxfield-Sammlung | [specs/missing.md](specs/missing.md) | umgesetzt |
 | `deck` | Häufigste Funktions-Tags eines Decks (Moxfield-CSV) | [specs/deck.md](specs/deck.md) | umgesetzt |
 | `textlist` | Moxfield-CSV als Textliste für den Moxfield-Import | [specs/textlist.md](specs/textlist.md) | umgesetzt |
-| `serve` | Web-Oberfläche: Deck-Tags mit Kartenbildern, Deckaufbau-Übersicht, Sammlung ohne Deck, Kartensuche, Export | [specs/web.md](specs/web.md) | umgesetzt |
+| `serve` | Web-Oberfläche: Deck-Tags mit Kartenbildern, Deckaufbau-Übersicht, Sammlung ohne Deck, Treatments eines Sets mit Cardmarket-Preisen, Kartensuche, Export | [specs/web.md](specs/web.md) | umgesetzt |
 
 ## 2. Aufruf
     python -m mtg_utils <unterbefehl> <argumente> [optionen]
@@ -80,6 +80,8 @@ Anforderungen:
       scryfall.py     gemeinsamer Scryfall-Zugang (Anfrage, Fehler, URL-Bereinigung)
       cache.py        gemeinsamer Download mit Cache (`.cache/`, 24 h)
       edhrec.py       EDHREC-Empfehlungen je Commander, dauerhafter Speicher (specs/web.md)
+      sets.py         Sets und ihre Drucke bei Scryfall, Zwischenspeicher (specs/web.md)
+      treatments.py   Treatments eines Drucks: Showcase, Borderless, Surge Foil … (specs/web.md)
       collection/     Sammlung: neutrales Modell, Adapter je Quelle (Moxfield), Textliste
       missing/        fehlende Karten eines Sets, mit eigener config.py
       deck/           Tag-Auswertung eines Decks, mit eigener config.py

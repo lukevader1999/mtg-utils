@@ -13,6 +13,8 @@
   <button id="edit-deck" type="button" hidden>Bearbeiten</button>
   <button id="new-deck" type="button">Neues Deck</button>
   <button id="delete-deck" type="button" hidden>Löschen</button>
+  <a id="moxfield-update" class="button" href="https://moxfield.com/collection" target="_blank" rel="noopener" title="Moxfield-Collection öffnen: dort über „Export“ die CSV herunterladen">Collection bei Moxfield</a>
+  <label class="button" title="Moxfield-Export (CSV) als neue Sammlung hochladen">Sammlung hochladen<input id="collection-file" type="file" accept=".csv" hidden></label>
   <span id="status" class="muted"></span>
 </header>
 
@@ -30,7 +32,7 @@
 
 <nav id="sourcebar" hidden>
   <div class="seg" id="source-seg">
-    <button type="button" data-source="deck" title="Die Karten des Decks nach Tags">Deck</button><button type="button" data-source="collection" title="Karten aus deiner Sammlung, die noch nicht im Deck sind">Sammlung ohne Deck</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Übersicht</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC</button>
+    <button type="button" data-source="deck" title="Die Karten des Decks nach Tags">Deck</button><button type="button" data-source="collection" title="Karten aus deiner Sammlung, die noch nicht im Deck sind">Sammlung ohne Deck</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Übersicht</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button>
   </div>
   <div id="card-search-box">
     <input id="card-search" type="search" placeholder="Karte suchen, Tags ansehen …" autocomplete="off" aria-label="Karte suchen">
@@ -99,9 +101,35 @@
     <div id="ed-note" role="status"></div>
     <div id="ed-groups"></div>
   </section>
+  <section id="treatments" hidden>
+    <div class="ov-head"><h2>Treatments eines Sets</h2><span id="tr-info" class="muted"></span></div>
+    <div class="row ed-pick">
+      <input id="tr-set" list="tr-set-list" placeholder="Set wählen (Code oder Name) …" autocomplete="off" aria-label="Set">
+      <datalist id="tr-set-list"></datalist>
+      <button id="tr-load" type="button" class="primary">Laden</button>
+      <button id="tr-refresh" type="button" title="Drucke und Preise jetzt neu laden" hidden>Neu laden</button>
+    </div>
+    <div class="toolbar">
+      <label class="muted"><input id="tr-owned" type="checkbox"> Besitz abgleichen (Sammlung)</label>
+      <label class="muted">Zeigen <select id="tr-filter">
+        <option value="all">alle</option><option value="missing">fehlt (dieser Druck)</option>
+        <option value="missing-any">fehlt (in jedem Druck)</option><option value="owned">vorhanden (dieser Druck)</option></select></label>
+      <label class="muted">Preis <select id="tr-finish">
+        <option value="default">Standard (Non-Foil)</option><option value="plain">nur Non-Foil</option><option value="foil">nur Foil</option><option value="both">beide</option></select></label>
+      <label class="muted">Seltenheit <select id="tr-rarity">
+        <option value="all">alle</option><option value="mythic">Mythic</option><option value="rare">Rare</option>
+        <option value="uncommon">Uncommon</option><option value="common">Common</option><option value="special">Special</option><option value="bonus">Bonus</option></select></label>
+      <label class="muted">Sortieren nach <select id="tr-sort">
+        <option value="price">Preis (Trend)</option><option value="number">Nummer</option><option value="name">Name</option></select></label>
+      <div class="seg" id="tr-view"><button type="button" data-view="images">Bilder</button><button type="button" data-view="names">Namen</button></div>
+    </div>
+    <div id="tr-note" role="status"></div>
+    <div id="tr-summary"></div>
+    <div id="tr-panels"></div>
+  </section>
 </main>
 
-<footer class="muted">Kartendaten und Bilder: <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a></footer>
+<footer class="muted">Kartendaten und Bilder: <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a> · Preise: <a href="https://www.cardmarket.com" target="_blank" rel="noopener">Cardmarket</a></footer>
 
 <dialog id="categories">
   <button type="button" class="close" id="categories-close" aria-label="Schließen">×</button>
@@ -132,7 +160,7 @@
   <button type="button" class="close" id="detail-close" aria-label="Schließen">×</button>
   <div class="detail-body">
     <div class="detail-image"><img alt=""><button type="button" id="flip" hidden>Rückseite</button></div>
-    <div class="detail-info"><h2></h2><p class="muted type"></p><p><a target="_blank" rel="noopener">Bei Scryfall</a> · <a id="detail-mox" target="_blank" rel="noopener">In meiner Moxfield-Collection</a></p><div id="detail-tags"></div></div>
+    <div class="detail-info"><h2></h2><p class="muted type"></p><p><a target="_blank" rel="noopener">Bei Scryfall</a> · <a id="detail-mox" target="_blank" rel="noopener">In meiner Moxfield-Collection</a></p><div id="detail-extra"></div><div id="detail-tags"></div></div>
   </div>
 </dialog>
 <script src="/static/app.js"></script>

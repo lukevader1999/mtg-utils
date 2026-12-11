@@ -296,6 +296,18 @@ def test_app_collection_missing(index, store, tmp_path):
     assert status == 400 and "Keine Sammlung" in body["error"]
 
 
+def test_app_collection_upload(index, store, tmp_path):
+    source = CollectionSource(folder=tmp_path / "neu")
+    app = App(index, fetch_with_extras, store, source)
+    status, body = app.handle("PUT", "/api/collection", {"text": COLLECTION_CSV})
+    assert status == 200 and body["source"].startswith("moxfield-") and body["cards"] > 0
+    assert app.handle("GET", "/api/collection")[1] == body
+    assert (tmp_path / "neu" / body["source"]).read_text(encoding="utf-8") == COLLECTION_CSV
+    assert app.handle("PUT", "/api/collection", {"text": "keine,csv\n1,2"})[0] == 400
+    assert app.handle("PUT", "/api/collection", {})[0] == 400
+    assert App(index, fetch_with_extras, store).handle("PUT", "/api/collection", {"text": "x"})[0] == 400
+
+
 @pytest.fixture
 def server(app):
     srv = WebServer(("127.0.0.1", 0), app)

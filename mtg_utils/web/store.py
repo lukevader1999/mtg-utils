@@ -13,6 +13,7 @@ from ..errors import MtgUtilsError
 
 _ID = re.compile(r"^[0-9a-f]{12}$")
 BLACKLIST_FILE = "blacklist.json"
+TREATMENT_BLACKLIST_FILE = "treatment_blacklist.json"
 DECK_DIR = "decks"
 
 
@@ -89,6 +90,14 @@ class Store:
         """Eigene Liste oder `None` für die Standardliste."""
         data = self._read(self.root / BLACKLIST_FILE)
         return data if isinstance(data, list) else None
+
+    def treatment_blacklist(self) -> list[str]:
+        """Ausgeblendete Treatments (Schlüssel) in der Treatments-Ansicht, für alle Sets."""
+        data = self._read(self.root / TREATMENT_BLACKLIST_FILE)
+        return [x for x in data if isinstance(x, str)] if isinstance(data, list) else []
+
+    def set_treatment_blacklist(self, keys: list[str]) -> None:
+        self._write(self.root / TREATMENT_BLACKLIST_FILE, keys)
 
     def set_blacklist(self, patterns: list[str] | None) -> None:
         path = self.root / BLACKLIST_FILE

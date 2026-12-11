@@ -15,6 +15,8 @@ class CardMatch:
 class ProductPrice:
     low: float | None
     trend: float | None
+    low_foil: float | None = None
+    trend_foil: float | None = None
 
 
 @dataclass(frozen=True)

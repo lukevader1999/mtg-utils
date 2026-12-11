@@ -6,6 +6,7 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 
 MAX_BODY_BYTES = 1_000_000
+MAX_UPLOAD_BYTES = 20_000_000  # Sammlung hochladen (`PUT /api/collection`)
 MAX_CARDS = 500
 
 # Textliste: `2 Sol Ring`, `2x Sol Ring`, `Sol Ring`; Zusätze wie `(C21) 263` entfallen
@@ -38,3 +39,5 @@ MAX_CATEGORY_TAGS = 30
 MAX_TARGET = 200
 
 EDHREC_DIR = "edhrec"  # im Datenordner: Rohdaten je Commander, werden nie automatisch gelöscht
+CARDMARKET_PRODUCT_URL = "https://www.cardmarket.com/en/Magic/Products?idProduct={id}"
+SETS_DIR = "sets"  # in .cache/: Drucke je Set, 24 Stunden gültig
