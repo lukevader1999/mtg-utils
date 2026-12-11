@@ -189,7 +189,7 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   mit Datum, wenn EDHREC nicht antwortet und gespeicherte Daten gelten. Nur dieser Reiter, der
   Lift ist (noch) nicht in den anderen Ansichten verfügbar.
 - **Treatments-Reiter:** Set wählen (Code oder Name, Vorschlagsliste aus `/api/sets`, die letzte Wahl
-  merkt sich der Browser) und „Laden“. Eine Tabelle zeigt je Treatment (Showcase, Extended Art,
+  merkt sich der Browser) und „Laden“. Optional steht daneben ein Scryfall-Filter (z. B. `cn>=2291 cn<=2301` für einen Secret-Lair-Drop in `sld`, `flavor:avatar`); er geht als `?q=` an `/api/sets/{code}/treatments`, wird mit `e:{code} game:paper` verknüpft und getrennt zwischengespeichert. Für `sld` gibt es eine Franchise-Auswahl (`GET /api/franchises`, Daten in `mtg_utils/franchises.py`: je Franchise Nummernbereiche des Drops plus Bonus-Karten, von Hand gepflegt; Anfang: Avatar, Garfield, Dune); sie setzt Set `sld` und den daraus erzeugten Filter. Eine Tabelle zeigt je Treatment (Showcase, Extended Art,
   Borderless, Full Art, Inverted, Etched, Surge Foil, Serialized …) Anzahl, günstigste und teuerste
   Karte und die Summe der Trendpreise; ein Klick klappt die Karten des Treatments mit Bildern auf
   (mehrere gleichzeitig, „Alle Drucke“ zeigt das ganze Set). Ein Druck kann mehrere Treatments haben und steht dann in
@@ -203,7 +203,7 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   zeigt „Besitz ×n“ (genau dieser Druck) oder „Andere Version ×n“; Filter „fehlt (dieser Druck)“,
   „fehlt (in jedem Druck)“, „vorhanden“. Der Abgleich nutzt Edition und Collector Number der Moxfield-CSV
   (führende Nullen egal) und braucht keine Scryfall-Abfragen. „Exportieren“ nennt jede Karte einmal (`1 Name`),
-  z. B. für Cardmarket-Wants. Die Drucke eines Sets liegen 24 Stunden in `.cache/sets/`. Jedes geöffnete Treatment hat ein „×“ zum Schließen. Je Zeile blendet „⊘“ (beim Überfahren) das Treatment in der Tabelle aus (Anzeige-Blacklist für alle Sets, auf dem Server gespeichert); unter der Tabelle stellt „Ausgeblendet (n)“ es wieder her. Die Karten bleiben in „Alle Drucke“. Der Reiter braucht
+  z. B. für Cardmarket-Wants. Die Drucke eines Sets liegen 24 Stunden in `.cache/sets/`. Beim Laden zeigt ein Balken den Fortschritt (geladene von erwarteten Drucken, vergangene und geschätzte Restzeit); der Browser fragt dazu alle 0,5 s `GET /api/sets/{code}/progress[?q=…]` ab. Jedes geöffnete Treatment hat ein „×“ zum Schließen. Je Zeile blendet „⊘“ (beim Überfahren) das Treatment in der Tabelle aus (Anzeige-Blacklist für alle Sets, auf dem Server gespeichert); unter der Tabelle stellt „Ausgeblendet (n)“ es wieder her. Die Karten bleiben in „Alle Drucke“. Der Reiter braucht
   wie alle ein geladenes Deck. An Scryfall geht nur der Set-Code.
 - **Sammlung ohne Deck:** Umschalter „Deck / Sammlung ohne Deck / Übersicht / EDHREC / Treatments“ über der Ansicht. Dieselbe
   Tag-Ansicht (Akkordeon, Bilder, Blacklist, UND/ODER) für die Karten, die du besitzt, aber

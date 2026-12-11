@@ -15,7 +15,7 @@ const state = {
   edhrec: null,         // Antwort für "edhrec" (Commander des Decks), wird beim ersten Öffnen geladen
   edSort: "lift", edFilter: "all",
   edGroup: localStorage.getItem("mtg-utils.edGroup") !== "0",  // EDHREC: nach Typ gruppieren
-  trSet: localStorage.getItem("mtg-utils.trSet") || "", trOwned: localStorage.getItem("mtg-utils.trOwned") === "1",
+  trSet: localStorage.getItem("mtg-utils.trSet") || "", trQuery: "", trFranchises: null, trOwned: localStorage.getItem("mtg-utils.trOwned") === "1",
   trSel: [], trData: null, trSets: null, trError: "", trLoading: false,
   trHidden: [], trFinish: "default", trSort: "price", trFilter: "all", trRarity: "all",
   collRestricted: true, // nur Karten in der Farbidentität des Decks
@@ -170,6 +170,7 @@ function writeHash() {
   if (state.mode !== "separate") p.set("mode", state.mode);
   if (state.source !== "deck") p.set("source", state.source);
   if (state.source === "treatments" && state.trSet) p.set("set", state.trSet);
+  if (state.source === "treatments" && state.trSet && state.trQuery) p.set("q", state.trQuery);
   if (state.source === "treatments" && state.trSel.length) p.set("tr", state.trSel.join(","));
   history.replaceState(null, "", "#" + p);
 }
@@ -180,6 +181,7 @@ function readHash() {
   state.mode = ["and", "or"].includes(p.get("mode")) ? p.get("mode") : "separate";
   state.source = ["collection", "overview", "edhrec", "treatments"].includes(p.get("source")) ? p.get("source") : "deck";
   if (p.get("set")) state.trSet = p.get("set").toLowerCase();
+  state.trQuery = p.get("q") || "";
   state.trSel = (p.get("tr") || "").split(",").filter(Boolean);
   return p.get("deck");
 }
@@ -344,6 +346,18 @@ function trNote(text, kind = "") {
   else note.replaceChildren(h("span", { class: kind }, text));
 }
 
+// Franchises des Secret Lair Drop: Auswahl setzt Set `sld` und den Nummernfilter
+async function loadFranchises() {
+  if (state.trFranchises) return;
+  state.trFranchises = { set: "sld", franchises: [] };
+  try {
+    state.trFranchises = await call("GET", "/api/franchises");
+    $("#tr-franchise").replaceChildren(h("option", { value: "" }, "Franchise …"),
+      ...state.trFranchises.franchises.map((f) => h("option", { value: f.key, title: f.note }, `${f.name} (${f.count})`)));
+    render();
+  } catch (e) { state.trFranchises = null; trNote(e.message, "err"); }
+}
+
 async function loadSets() {
   if (state.trSets) return;
   state.trSets = [];  // verhindert doppelte Abfragen, auch bei einem Fehler
@@ -365,18 +379,43 @@ function resolveSet(text) {
 async function loadTreatments(refresh = false) {
   if (state.trLoading) return;
   state.trLoading = true; state.trError = "";
-  const code = state.trSet, owned = state.trOwned;
+  const code = state.trSet, owned = state.trOwned, query = state.trQuery;
   $("#tr-summary").replaceChildren(); $("#tr-panels").replaceChildren();
-  trNote("Drucke werden bei Scryfall geholt und mit den Cardmarket-Preisen verknüpft … (beim ersten Mal kann das etwas dauern)", "busy");
+  trNote("Verbindung zu Scryfall …", "busy");
+  const poll = setInterval(() => trPollProgress(code, query), 500);
   try {
-    const q = [refresh && "refresh=1", owned && "owned=1"].filter(Boolean).join("&");
+    const q = [refresh && "refresh=1", owned && "owned=1", state.trQuery && `q=${encodeURIComponent(state.trQuery)}`].filter(Boolean).join("&");
     const res = await call("GET", `/api/sets/${encodeURIComponent(code)}/treatments${q ? "?" + q : ""}`);
-    if (state.trSet === code) state.trData = res;
+    if (state.trSet === code && state.trQuery === query) state.trData = res;
   } catch (e) {
     state.trError = e.message;
   }
+  clearInterval(poll);
   state.trLoading = false;
   render();
+}
+
+const trDuration = (s) => (s >= 90 ? `${Math.round(s / 60)} min` : `${Math.max(1, Math.round(s))} s`);
+
+// Fortschritt des Abrufs bei Scryfall (Server meldet geladene und erwartete Drucke je Seite)
+async function trPollProgress(code, query) {
+  if (!state.trLoading || state.trSet !== code || state.trQuery !== query) return;
+  try {
+    const { progress: p, now } = await call("GET", `/api/sets/${encodeURIComponent(code)}/progress${query ? "?q=" + encodeURIComponent(query) : ""}`);
+    if (!state.trLoading || !p || p.done && p.loaded === 0) return;
+    const elapsed = Math.max(0, now - p.started);
+    const note = $("#tr-note");
+    if (p.done || p.total && p.loaded >= p.total) {
+      note.replaceChildren(h("progress"), h("p", {}, `${p.total} Drucke geladen (${trDuration(elapsed)}) – Cardmarket-Preise werden verknüpft …`));
+    } else if (p.total) {
+      const eta = p.loaded ? (elapsed / p.loaded) * (p.total - p.loaded) : 0;
+      note.replaceChildren(h("progress", { value: p.loaded, max: p.total }),
+        h("p", {}, `Scryfall: ${p.loaded} von ${p.total} Drucken (${Math.round(100 * p.loaded / p.total)} %) · ${trDuration(elapsed)} vergangen`
+          + (p.loaded ? `, noch etwa ${trDuration(eta)}` : "")));
+    } else {
+      note.replaceChildren(h("progress"), h("p", {}, "Scryfall wird abgefragt …"));
+    }
+  } catch { /* der Abruf selbst meldet Fehler */ }
 }
 
 function renderTreatmentsTab() {
@@ -387,8 +426,14 @@ function renderTreatmentsTab() {
   $("aside").hidden = $("#cards").hidden = $("#overview").hidden = true;
   $("#treatments").hidden = false;
   if (!$("#status").style.color) status("");
-  loadSets();
+  loadSets(); loadFranchises();
+  {
+    const fr = state.trFranchises;
+    $("#tr-franchise").hidden = !fr?.franchises.length;
+    $("#tr-franchise").value = fr && state.trSet === fr.set ? fr.franchises.find((f) => f.query === state.trQuery)?.key || "" : "";
+  }
   if (document.activeElement !== $("#tr-set")) $("#tr-set").value = state.trSet;
+  if (document.activeElement !== $("#tr-query")) $("#tr-query").value = state.trQuery;
   $("#tr-owned").checked = state.trOwned;
   $("#tr-filter").value = state.trFilter; $("#tr-filter").disabled = !state.trOwned;
   $("#tr-finish").value = state.trFinish; $("#tr-rarity").value = state.trRarity; $("#tr-sort").value = state.trSort;
@@ -401,11 +446,11 @@ function renderTreatmentsTab() {
     $("#tr-summary").replaceChildren(); $("#tr-panels").replaceChildren(); return;
   }
   const d = state.trData;
-  if (!d || d.set.code !== state.trSet || (state.trOwned && !d.owned_known)) {
+  if (!d || d.set.code !== state.trSet || (d.query || "") !== state.trQuery || (state.trOwned && !d.owned_known)) {
     if (state.trError) { trNote(state.trError, "err"); $("#tr-summary").replaceChildren(); $("#tr-panels").replaceChildren(); return; }
     loadTreatments(); return;
   }
-  $("#tr-info").textContent = `${d.set.name} (${d.set.code.toUpperCase()}) · ${d.cards.length} Drucke · Cardmarket-Preise vom ${new Date(d.price_date).toLocaleDateString("de-DE")}`;
+  $("#tr-info").textContent = `${d.set.name} (${d.set.code.toUpperCase()})${d.query ? ` · Filter: ${d.query}` : ""} · ${d.cards.length} Drucke · Cardmarket-Preise vom ${new Date(d.price_date).toLocaleDateString("de-DE")}`;
   trNote("Preise: Cardmarket-Trend des Drucks" + (state.trFinish === "default" ? " (Non-Foil, bei Drucken nur als Foil der Foil-Preis, Zusatz „F“)." : state.trFinish === "foil" ? ", Foil (Zusatz „F“)." : state.trFinish === "both" ? ", Non-Foil und Foil („F“) nebeneinander (Sortierung nach Non-Foil)." : ", Non-Foil.") + " Sortierung und Summen beziehen sich auf die gefilterten Karten.", "muted");
   renderTreatments();
 }
@@ -894,12 +939,18 @@ async function init() {
   $("#ed-filter").onchange = (e) => { state.edFilter = e.target.value; render(); };
   for (const b of document.querySelectorAll("#ed-view button")) b.onclick = () => { state.view = b.dataset.view; writeHash(); render(); };
   const trGo = () => {
-    state.trSet = resolveSet($("#tr-set").value); state.trSel = []; state.trData = null; state.trError = "";
+    state.trSet = resolveSet($("#tr-set").value); state.trQuery = $("#tr-query").value.trim(); state.trSel = []; state.trData = null; state.trError = "";
     try { localStorage.setItem("mtg-utils.trSet", state.trSet); } catch {}
     writeHash(); render();
   };
   $("#tr-load").onclick = trGo;
-  $("#tr-set").onkeydown = (e) => { if (e.key === "Enter") trGo(); };
+  $("#tr-franchise").onchange = (e) => {
+    const f = state.trFranchises.franchises.find((x) => x.key === e.target.value);
+    $("#tr-set").value = f ? state.trFranchises.set : $("#tr-set").value;
+    $("#tr-query").value = f ? f.query : "";
+    trGo();
+  };
+  $("#tr-set").onkeydown = $("#tr-query").onkeydown = (e) => { if (e.key === "Enter") trGo(); };
   $("#tr-refresh").onclick = () => { state.trData = null; loadTreatments(true); };
   $("#tr-owned").onchange = (e) => {
     state.trOwned = e.target.checked;

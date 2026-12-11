@@ -1,6 +1,7 @@
 """Routen der Web-App als reine Funktion: (Methode, Pfad, Inhalt) -> (Status, JSON)."""
 
 import functools
+import time
 from datetime import datetime, timezone
 from collections.abc import Callable
 from typing import Any
@@ -9,11 +10,12 @@ from urllib.parse import parse_qs, urlsplit
 from .. import cards as card_search
 from ..cards import Card
 from .. import edhrec as edhrec_source
+from .. import franchises
 from ..collection.models import Collection
 from ..deck import config as deck_config
 from ..errors import MtgUtilsError
 from ..prices.models import PriceGuide
-from ..sets import SetStore, check_code
+from ..sets import SetStore, check_code, check_filter
 from ..tags.index import TagIndex
 from . import api, config
 from .api import Fetch
@@ -220,6 +222,10 @@ class App:
                     self.store.set_treatment_blacklist(_patterns(value))
                 if method in ("GET", "PUT"):
                     return 200, {"keys": self.store.treatment_blacklist()}
+            case ["franchises"] if method == "GET":
+                return 200, {"set": franchises.SET_CODE, "franchises": [
+                    {"key": f.key, "name": f.name, "count": f.count, "query": f.query, "note": f.note}
+                    for f in franchises.FRANCHISES]}
             case ["sets"] if method == "GET":
                 if self.sets is None:
                     raise HttpError(400, "Sets sind nicht konfiguriert.")
@@ -227,13 +233,19 @@ class App:
                 return 200, {"sets": [
                     {"code": s.code, "name": s.name, "released": s.released, "type": s.kind, "count": s.count}
                     for s in found]}
+            case ["sets", code, "progress"] if method == "GET":
+                if self.sets is None:
+                    raise HttpError(400, "Sets sind nicht konfiguriert.")
+                found = self.sets.progress(check_code(code), check_filter((query.get("q") or [""])[0]))
+                return 200, {"progress": found, "now": time.time()}
             case ["sets", code, "treatments"] if method == "GET":
                 if self.sets is None or self.prices is None:
                     raise HttpError(400, "Treatments sind nicht konfiguriert.")
                 code, refresh = check_code(code), query.get("refresh") == ["1"]
-                fetched, prints = self.sets.prints(code, refresh=refresh)
+                extra = check_filter((query.get("q") or [""])[0])
+                fetched, prints = self.sets.prints(code, refresh=refresh, extra=extra)
                 if not prints:
-                    raise HttpError(404, f"Keine Karten für das Set '{code}'.")
+                    raise HttpError(404, f"Keine Karten für das Set '{code}'" + (f" und den Filter „{extra}“." if extra else "."))
                 info = next((s for s in self.sets.sets() if s.code == code), None)
                 guide = self.prices(refresh)
                 if query.get("owned") == ["1"]:
@@ -244,6 +256,7 @@ class App:
                     data = api.build_treatments(info, code, fetched, prints, guide, owned_prints, owned_names)
                 else:
                     data = api.build_treatments(info, code, fetched, prints, guide)
+                data["query"] = extra
                 return 200, data
             case ["collection"]:
                 if method == "GET":

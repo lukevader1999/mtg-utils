@@ -1,5 +1,6 @@
 """Sets und ihre Drucke bei Scryfall abfragen. Gesendet wird nur der Set-Code."""
 
+import hashlib
 import json
 import os
 import re
@@ -114,10 +115,24 @@ def fetch_sets() -> list[SetInfo]:
     return sorted(sets, key=lambda s: (s.released, s.code), reverse=True)
 
 
-def fetch_prints(code: str) -> list[Print]:
-    """Alle Drucke des Sets (jede Variante einzeln, englisch)."""
-    code = check_code(code)
-    query = {"q": f"e:{code} game:paper", "unique": "prints",
+MAX_FILTER_LENGTH = 200
+
+
+def check_filter(text: str) -> str:
+    """Zusätzlicher Scryfall-Suchausdruck (z. B. `flavor:avatar`); leer = keiner."""
+    text = " ".join(text.split())
+    if len(text) > MAX_FILTER_LENGTH or any(ord(c) < 32 for c in text):
+        raise MtgUtilsError("Ungültiger Filter.")
+    return text
+
+
+def fetch_prints(code: str, extra: str = "", progress: Callable[[int, int], None] | None = None) -> list[Print]:
+    """Alle Drucke des Sets (jede Variante einzeln, englisch), optional mit Scryfall-Filter.
+
+    `progress(geladen, gesamt)` wird nach jeder Seite aufgerufen (und mit `(0, gesamt)` nach der ersten Antwort).
+    """
+    code, extra = check_code(code), check_filter(extra)
+    query = {"q": f"e:{code} game:paper" + (f" ({extra})" if extra else ""), "unique": "prints",
              "include_extras": "true", "include_variations": "true"}
     url: str | None = f"{SEARCH_URL}?{urlencode(query)}"
     prints: list[Print] = []
@@ -130,6 +145,8 @@ def fetch_prints(code: str) -> list[Print]:
         if not isinstance(response, dict) or not isinstance(response.get("data"), list):
             raise MtgUtilsError("Scryfall: unerwartete Antwort.")
         prints.extend(_print(item) for item in response["data"])
+        if progress:
+            progress(len(prints), max(int(response.get("total_cards") or 0), len(prints)))
         url = response.get("next_page") if response.get("has_more") else None
     return prints
 
@@ -144,13 +161,40 @@ class SetStore:
         self,
         folder: Path | None = None,
         sets: Callable[[], list[SetInfo]] = fetch_sets,
-        prints: Callable[[str], list[Print]] = fetch_prints,
+        prints: Callable[..., list[Print]] | None = None,
         max_age: float = cache.CACHE_MAX_AGE_SECONDS,
     ) -> None:
         self.folder = folder
-        self._sets, self._prints, self._max_age = sets, prints, max_age
+        self._sets, self._prints, self._max_age = sets, prints or self._fetch_with_progress, max_age
+        self._progress: dict[str, dict[str, Any]] = {}
+        self._progress_lock = threading.Lock()
         self._known: dict[str, tuple[float, Any]] = {}
         self._lock = threading.Lock()
+
+    @staticmethod
+    def _progress_name(code: str, extra: str) -> str:
+        return f"{code}|{extra.lower()}"
+
+    def _fetch_with_progress(self, code: str, extra: str = "") -> list[Print]:
+        key = self._progress_name(code, extra)
+
+        def report(loaded: int, total: int) -> None:
+            with self._progress_lock:
+                self._progress[key].update(loaded=loaded, total=total)
+
+        with self._progress_lock:
+            self._progress[key] = {"loaded": 0, "total": 0, "started": time.time(), "done": False}
+        try:
+            return fetch_prints(code, extra, report)
+        finally:
+            with self._progress_lock:
+                self._progress[key]["done"] = True
+
+    def progress(self, code: str, extra: str = "") -> dict[str, Any] | None:
+        """Stand des laufenden (oder zuletzt beendeten) Abrufs von Scryfall; None = kein Abruf bekannt."""
+        with self._progress_lock:
+            entry = self._progress.get(self._progress_name(check_code(code), check_filter(extra)))
+            return dict(entry) if entry else None
 
     def _read(self, name: str, build: Callable[[Any], Any]) -> tuple[float, Any] | None:
         if self.folder is None:
@@ -196,14 +240,15 @@ class SetStore:
         return self._get("sets.json", self._sets, lambda d: [SetInfo(**s) for s in d],
                          lambda v: [asdict(s) for s in v], refresh)[1]
 
-    def prints(self, code: str, refresh: bool = False) -> tuple[float, list[Print]]:
-        """(Zeitpunkt des Abrufs, Drucke)."""
-        code = check_code(code)
+    def prints(self, code: str, refresh: bool = False, extra: str = "") -> tuple[float, list[Print]]:
+        """(Zeitpunkt des Abrufs, Drucke); `extra` ist ein zusätzlicher Scryfall-Filter."""
+        code, extra = check_code(code), check_filter(extra).lower()
 
         def build(data: Any) -> list[Print]:
             return [Print(**{**p, "frame_effects": tuple(p["frame_effects"]),
                              "promo_types": tuple(p["promo_types"]), "finishes": tuple(p["finishes"])})
                     for p in data]
 
-        return self._get(f"set_{code}.json", lambda: self._prints(code), build,
+        name = f"set_{code}_{hashlib.sha1(extra.encode()).hexdigest()[:12]}.json" if extra else f"set_{code}.json"
+        return self._get(name, (lambda: self._prints(code, extra)) if extra else (lambda: self._prints(code)), build,
                          lambda v: [asdict(p) for p in v], refresh)

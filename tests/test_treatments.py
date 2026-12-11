@@ -195,3 +195,51 @@ def test_treatment_blacklist(app):
     assert app.handle("PUT", "/api/treatments/blacklist", {"keys": "x"})[0] == 400
     assert app.handle("PUT", "/api/treatments/blacklist", {})[0] == 400
     assert app.handle("PUT", "/api/treatments/blacklist", {"keys": []})[1] == {"keys": []}
+
+
+def test_franchises(app):
+    from mtg_utils import franchises
+
+    avatar = franchises.find("avatar")
+    assert avatar and avatar.count == 26
+    assert avatar.query == "(cn>=2287 cn<=2310) OR (cn>=7062 cn<=7063)"
+    assert franchises.Franchise("x", "X", ((5, 5),)).query == "cn:5"
+    assert [f.key for f in franchises.FRANCHISES] == ["avatar", "garfield", "dune"]
+    status, body = app.handle("GET", "/api/franchises")
+    assert status == 200 and body["set"] == "sld" and body["franchises"][0]["key"] == "avatar"
+
+
+def test_set_store_filter_is_cached_separately(tmp_path):
+    calls = []
+
+    def fetch(code, extra=""):
+        calls.append((code, extra))
+        return [card(number=extra or "0")]
+
+    store = SetStore(tmp_path, sets=lambda: [], prints=fetch)
+    assert store.prints("sld")[1][0].number == "0"
+    assert store.prints("sld", extra="cn>=1  cn<=2")[1][0].number == "cn>=1 cn<=2"
+    store.prints("sld", extra="CN>=1 cn<=2")
+    assert calls == [("sld", ""), ("sld", "cn>=1 cn<=2")]
+
+
+def test_fetch_reports_progress(monkeypatch):
+    from mtg_utils import scryfall, sets
+
+    card_json = {"name": "A", "set": "tst", "collector_number": "1", "scryfall_uri": "https://x/y"}
+    pages = {
+        "first": {"data": [card_json], "has_more": True, "next_page": "second", "total_cards": 2},
+        "second": {"data": [card_json], "has_more": False},
+    }
+    monkeypatch.setattr(scryfall, "request_json", lambda url, **_: pages["second" if url == "second" else "first"])
+    monkeypatch.setattr(sets, "DELAY_SECONDS", 0)
+    seen = []
+    sets.fetch_prints("tst", "", lambda loaded, total: seen.append((loaded, total)))
+    assert seen == [(1, 2), (2, 2)]
+
+
+def test_store_progress(tmp_path):
+    store = SetStore(tmp_path)
+    assert store.progress("sld") is None
+    store._progress[store._progress_name("sld", "")] = {"loaded": 3, "total": 9, "started": 1.0, "done": False}
+    assert store.progress("sld")["total"] == 9 and store.progress("sld", "cn>=1") is None
