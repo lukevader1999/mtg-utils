@@ -6,7 +6,7 @@ import io
 from ..errors import MtgUtilsError
 from ..markdown import BOM
 from . import config
-from .models import Collection
+from .models import Collection, CollectionRow
 
 
 def parse_prints(text: str, include_proxies: bool = False) -> dict[tuple[str, str], int]:
@@ -24,6 +24,29 @@ def parse_prints(text: str, include_proxies: bool = False) -> dict[tuple[str, st
         if edition and number and count.isdecimal() and (include_proxies or not proxy):
             prints[(edition, number)] = prints.get((edition, number), 0) + int(count)
     return prints
+
+
+def parse_rows(text: str, include_proxies: bool = False) -> list[CollectionRow]:
+    """Alle Zeilen mit Druck, Ausführung und Kaufpreis; ungültige Zeilen fehlen."""
+    rows = []
+    for row in csv.DictReader(io.StringIO(text.removeprefix(BOM))):
+        def value(column: str) -> str:
+            return (row.get(column) or "").strip()
+
+        name, count = value(config.MOXFIELD_NAME), value(config.MOXFIELD_COUNT)
+        if not name or not count.isdecimal() or not int(count):
+            continue
+        if not include_proxies and value(config.MOXFIELD_PROXY).lower() == "true":
+            continue
+        try:
+            price: float | None = float(value(config.MOXFIELD_PURCHASE_PRICE))
+        except ValueError:
+            price = None
+        rows.append(CollectionRow(
+            name, int(count), value(config.MOXFIELD_EDITION).lower(), value(config.MOXFIELD_NUMBER),
+            value(config.MOXFIELD_FOIL).lower(), value(config.MOXFIELD_LANGUAGE),
+            value(config.MOXFIELD_MODIFIED), price))
+    return rows
 
 
 def print_number(value: str) -> str:

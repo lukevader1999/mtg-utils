@@ -15,17 +15,19 @@ const state = {
   edhrec: null,         // Antwort für "edhrec" (Commander des Decks), wird beim ersten Öffnen geladen
   edSort: "lift", edFilter: "all",
   edGroup: localStorage.getItem("mtg-utils.edGroup") !== "0",  // EDHREC: nach Typ gruppieren
+  edHidePrecon: localStorage.getItem("mtg-utils.edHidePrecon") === "1",  // EDHREC: Precon-Karten ausblenden
   trSet: localStorage.getItem("mtg-utils.trSet") || "", trQuery: "", trFranchises: null, trOwned: localStorage.getItem("mtg-utils.trOwned") === "1",
   trSel: [], trData: null, trSets: null, trError: "", trLoading: false,
   trHidden: [], trFinish: "default", trSort: "price", trFilter: "all", trRarity: "all",
   collRestricted: true, // nur Karten in der Farbidentität des Decks
+  sortRev: false, edRev: false, trRev: false, // Sortierrichtung gegenüber dem Standard umgekehrt
 };
 // Suche in der eigenen Moxfield-Collection (zeigt auch, in welchem Binder die Karte liegt)
 const moxfieldUrl = (card) => "https://moxfield.com/collection?q=" + encodeURIComponent(card.name.split(" // ")[0]);
 const moxfieldLink = (card, { text = "Moxfield", ...props } = {}) => h("a", { href: moxfieldUrl(card), target: "_blank", rel: "noopener",
   title: "In meiner Moxfield-Collection suchen", onclick: (e) => e.stopPropagation(), ...props }, text);
 const data = () => (state.source === "collection" ? state.coll : state.source === "edhrec" ? state.edhrec?.data
-  : state.source === "treatments" ? state.trData : state.deck?.data);
+  : state.source === "treatments" ? state.trData : state.source === "cards" ? mc.data : state.deck?.data);
 
 async function call(method, url, body) {
   const res = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -179,7 +181,7 @@ function readHash() {
   state.open = (p.get("open") || "").split(",").filter(Boolean);
   state.view = p.get("view") === "names" ? "names" : "images";
   state.mode = ["and", "or"].includes(p.get("mode")) ? p.get("mode") : "separate";
-  state.source = ["collection", "overview", "edhrec", "treatments"].includes(p.get("source")) ? p.get("source") : "deck";
+  state.source = ["cards", "collection", "overview", "edhrec", "treatments"].includes(p.get("source")) ? p.get("source") : "deck";
   if (p.get("set")) state.trSet = p.get("set").toLowerCase();
   state.trQuery = p.get("q") || "";
   state.trSel = (p.get("tr") || "").split(",").filter(Boolean);
@@ -220,7 +222,7 @@ async function fetchCollection() {
 }
 
 function render() {
-  $("#edhrec").hidden = $("#treatments").hidden = true;
+  $("#edhrec").hidden = $("#treatments").hidden = $("#mycards").hidden = true;
   $("#app").hidden = $("#sourcebar").hidden = !state.deck?.data;
   if (!state.deck?.data) { hideLoading(); return; }
   if (state.source === "collection" && !state.coll) {
@@ -232,6 +234,7 @@ function render() {
   }
   if (state.source !== "collection" || state.coll) $("#loading").hidden = true;
   if (state.source === "edhrec") { renderEdhrecTab(); return; }
+  if (state.source === "cards") { renderMine(); return; }
   if (state.source === "treatments") { renderTreatmentsTab(); return; }
   const d = data();
   state.open = state.open.filter(tagByKey);
@@ -248,6 +251,7 @@ function render() {
   for (const b of document.querySelectorAll("#view-seg button")) b.setAttribute("aria-pressed", b.dataset.view === state.view);
   for (const b of document.querySelectorAll("#mode-seg button")) b.setAttribute("aria-pressed", b.dataset.mode === state.mode);
   $("#sort").value = state.sort;
+  dirButton("#sort-dir", true, state.sortRev);
   const overview = state.source === "overview";
   $("#app").classList.toggle("overview", overview);
   $("aside").hidden = $("#cards").hidden = overview;
@@ -255,6 +259,14 @@ function render() {
   if (overview) { renderOverview(); return; }
   renderTags();
   renderPanels();
+}
+
+// Knopf neben einer Sortierung. `ascending`: Standardrichtung; `rev` kehrt sie um.
+function dirButton(id, ascending, rev) {
+  const up = ascending !== rev, el = $(id), label = up ? "Aufsteigend" : "Absteigend";
+  el.textContent = up ? "↑" : "↓";
+  el.title = `${label} sortiert, klicken zum Umkehren`;
+  el.setAttribute("aria-label", el.title);
 }
 
 // ---------- EDHREC: beliebte Karten des Commanders, nach Typ und Lift ----------
@@ -296,9 +308,11 @@ function renderEdhrecTab() {
   const cards = [...state.deck.data.cards].sort((a, b) => /Legendary/.test(b.type_line) - /Legendary/.test(a.type_line) || a.name.localeCompare(b.name));
   $("#ed-cmd-list").replaceChildren(...cards.map((c) => h("option", { value: c.name.split(" // ")[0] })));
   $("#ed-sort").value = state.edSort; $("#ed-filter").value = state.edFilter; $("#ed-group").checked = state.edGroup;
+  dirButton("#ed-dir", false, state.edRev);
   for (const b of document.querySelectorAll("#ed-view button")) b.setAttribute("aria-pressed", b.dataset.view === state.view);
   $("#ed-refresh").hidden = !commander;
   $("#ed-info").textContent = "";
+  $("#ed-precon-label").hidden = true;
   if (!commander) { edNote("Wähle deinen Commander aus (Namen eintippen oder aus der Liste nehmen) und klicke auf „Laden“.", ""); $("#ed-groups").replaceChildren(); return; }
   if (state.edLoading) return;
   if (!state.edhrec) {
@@ -307,12 +321,26 @@ function renderEdhrecTab() {
   }
   const r = state.edhrec;
   const date = new Date(r.fetched).toLocaleDateString("de-DE");
-  $("#ed-info").textContent = `${r.commander} · ${r.decks} Decks bei EDHREC · Stand ${date}`;
+  $("#ed-info").replaceChildren(`${r.commander} · ${r.decks} Decks bei EDHREC · Stand ${date} · `,
+    h("a", { href: `https://edhrec.com/commanders/${encodeURIComponent(r.slug)}`, target: "_blank", rel: "noopener" }, "Bei EDHREC ansehen"));
   const notes = [];
   if (r.stale) notes.push(`EDHREC liefert gerade keine neuen Daten (${r.error}). Es werden die gespeicherten Daten vom ${date} verwendet.`);
   if (!r.owned_known) notes.push("Keine Sammlung gefunden: Besitz ist unbekannt.");
+  if (r.precon_error) notes.push(`Precon-Liste nicht verfügbar: ${r.precon_error}`);
+  $("#ed-precon-label").hidden = !r.precon;
+  $("#ed-precon").checked = state.edHidePrecon;
+  $("#ed-precon-label span").textContent = `Precon-Karten ausblenden (${r.precon})`;
   edNote(notes.join(" "), r.stale ? "err" : "muted");
   renderEdhrecGroups();
+}
+
+// Kartenmarke: die Kennzahl, nach der sortiert ist, dahinter die Verbreitung
+function edBadge(c) {
+  if (state.edSort === "inclusion") return `Verbreitung ${percent(c.inclusion)}`;
+  const value = state.edSort === "synergy"
+    ? `Synergie ${c.synergy > 0 ? "+" : ""}${percent(c.synergy)}`
+    : `Lift ${c.lift.toFixed(1)}`;
+  return `${value} · ${percent(c.inclusion)}`;
 }
 
 function renderEdhrecGroups() {
@@ -323,10 +351,11 @@ function renderEdhrecGroups() {
     owned: (c) => !c.in_deck && owned(c), missing: (c) => !c.in_deck && !owned(c),
   };
   const keep = filters[state.edFilter] || filters.all;
-  const itemsOf = (list) => list.filter(keep)
-    .sort((a, b) => b[state.edSort] - a[state.edSort] || a.name.localeCompare(b.name))
+  const shown = (c) => keep(c) && !(state.edHidePrecon && c.in_precon);
+  const itemsOf = (list) => list.filter(shown)
+    .sort((a, b) => (state.edRev ? -1 : 1) * (b[state.edSort] - a[state.edSort]) || a.name.localeCompare(b.name))
     .map((c) => ({ id: c.id, direct: true,
-      badge: `Lift ${c.lift.toFixed(1)} · ${percent(c.inclusion)}`,
+      badge: edBadge(c),
       inDeck: c.in_deck,
       mark: c.in_deck ? "Im Deck" : owned(c) ? `Besitz ×${c.owned}` : "" }));
   const groups = (state.edGroup
@@ -437,6 +466,7 @@ function renderTreatmentsTab() {
   $("#tr-owned").checked = state.trOwned;
   $("#tr-filter").value = state.trFilter; $("#tr-filter").disabled = !state.trOwned;
   $("#tr-finish").value = state.trFinish; $("#tr-rarity").value = state.trRarity; $("#tr-sort").value = state.trSort;
+  dirButton("#tr-dir", state.trSort !== "price", state.trRev);
   for (const b of document.querySelectorAll("#tr-view button")) b.setAttribute("aria-pressed", b.dataset.view === state.view);
   $("#tr-refresh").hidden = !state.trSet;
   $("#tr-info").textContent = "";
@@ -490,10 +520,13 @@ function trVisible(c) {
 }
 
 function trItems(cards) {
-  const price = (c) => trPrice(c)?.trend ?? -1;
-  const by = state.trSort === "number" ? (a, b) => a.number.localeCompare(b.number, "de", { numeric: true })
-    : state.trSort === "name" ? (a, b) => a.name.localeCompare(b.name) || a.number.localeCompare(b.number, "de", { numeric: true })
-    : (a, b) => price(b) - price(a) || a.name.localeCompare(b.name);
+  const price = (c) => trPrice(c)?.trend ?? null;
+  const dir = state.trRev ? -1 : 1;
+  const number = (a, b) => a.number.localeCompare(b.number, "de", { numeric: true });
+  const by = state.trSort === "number" ? (a, b) => dir * number(a, b)
+    : state.trSort === "name" ? (a, b) => dir * (a.name.localeCompare(b.name) || number(a, b))
+    // ohne Preis immer ans Ende
+    : (a, b) => (price(a) == null) - (price(b) == null) || dir * (price(b) - price(a)) || a.name.localeCompare(b.name);
   return [...cards].sort(by).map((c) => ({
     id: c.id, direct: true,
     badge: trBadge(c),
@@ -684,12 +717,14 @@ function toggleTag(k) {
 
 function sorted(items) {
   const cards = data().cards;
-  const rank = (c) => cards[c.id].edhrec_rank ?? Infinity;  // ohne Rang ans Ende
-  const by = state.sort === "edhrec"
-    ? (a, b) => (rank(a) === rank(b) ? 0 : rank(a) < rank(b) ? -1 : 1) || cards[a.id].name.localeCompare(cards[b.id].name)
+  const rank = (c) => cards[c.id].edhrec_rank;
+  const dir = state.sortRev ? -1 : 1;
+  const name = (a, b) => cards[a.id].name.localeCompare(cards[b.id].name);
+  const by = state.sort === "edhrec"  // ohne Rang immer ans Ende
+    ? (a, b) => (rank(a) == null) - (rank(b) == null) || dir * (rank(a) - rank(b)) || name(a, b)
     : state.sort === "cmc"
-    ? (a, b) => cards[a.id].cmc - cards[b.id].cmc || cards[a.id].name.localeCompare(cards[b.id].name)
-    : (a, b) => cards[a.id].name.localeCompare(cards[b.id].name);
+    ? (a, b) => dir * (cards[a.id].cmc - cards[b.id].cmc) || name(a, b)
+    : (a, b) => dir * name(a, b);
   return [...items].sort(by);
 }
 
@@ -730,7 +765,11 @@ function exportCards(title, items) {
   const cards = data().cards;
   // Deck: echte Anzahl. Sammlung: je 1, denn du wählst Kandidaten zum Hinzufügen.
   // Treatments: derselbe Name kann in mehreren Drucken vorkommen, er steht nur einmal in der Liste.
-  const unique = state.source === "treatments" ? [...new Map(items.map((c) => [cards[c.id].name, cards[c.id]])).values()] : items.map((c) => cards[c.id]);
+  // Meine Sammlung: mehrere Drucke einer Karte stehen als eine Zeile mit der Summe
+  const merged = state.source === "cards"
+    ? [...items.reduce((m, c) => m.set(cards[c.id].name, { name: cards[c.id].name, copies: (m.get(cards[c.id].name)?.copies ?? 0) + cards[c.id].copies }), new Map()).values()]
+    : null;
+  const unique = merged ?? (state.source === "treatments" ? [...new Map(items.map((c) => [cards[c.id].name, cards[c.id]])).values()] : items.map((c) => cards[c.id]));
   const lines = unique.sort((a, b) => a.name.localeCompare(b.name))
     .map((c) => `${state.source === "collection" || state.source === "treatments" ? 1 : c.copies} ${c.name}`);
   $("#export-title").textContent = `Export: ${title}`;
@@ -789,7 +828,7 @@ function hoverPreview(el, card) {
 
 // Karte im Dialog. `ctx`: {ds, where} für Karten aus dem Deck / der Sammlung (Tags anklickbar),
 // {external: {direct, inherited}} für beliebige Karten von Scryfall (Tags verlinken dorthin).
-function showDetail(card, ctx = { ds: data(), where: ["collection", "edhrec", "treatments"].includes(state.source) ? state.source : "deck" }) {
+function showDetail(card, ctx = { ds: data(), where: ["cards", "collection", "edhrec", "treatments"].includes(state.source) ? state.source : "deck" }) {
   $("#preview").hidden = true;
   const dlg = $("#detail");
   let back = false;
@@ -809,13 +848,13 @@ function showDetail(card, ctx = { ds: data(), where: ["collection", "edhrec", "t
   $("#detail-mox").href = moxfieldUrl(card);
 
   const extra = $("#detail-extra");
-  extra.replaceChildren(...(ctx.where === "treatments" ? treatmentDetail(card) : []));
+  extra.replaceChildren(...(ctx.where === "treatments" ? treatmentDetail(card) : ctx.where === "cards" ? mcDetail(card) : []));
   const groups = ctx.external
     ? { direct: ctx.external.direct, inherited: ctx.external.inherited }
     : ctx.where === "treatments" ? { direct: [], inherited: [] }
     : Object.fromEntries(["direct", "inherited"].map((kind) => [kind,
         ctx.ds.tags.filter((t) => t.kind === kind && t.cards.some((c) => c.id === card.id)).map((t) => ({ slug: t.slug, label: t.label }))]));
-  const chip = (kind, t) => ctx.external || ctx.where === "edhrec"
+  const chip = (kind, t) => ctx.external || ctx.where === "edhrec" || ctx.where === "cards"
     ? h("a", { class: "chip", href: `https://scryfall.com/search?order=edhrec&q=otag%3A${encodeURIComponent(t.slug)}`, target: "_blank", rel: "noopener", title: "Bei Scryfall suchen" }, t.label)
     : h("button", { class: "chip", type: "button", "aria-pressed": state.open.includes(`${kind}:${t.slug}`),
         onclick: () => {
@@ -883,6 +922,42 @@ async function scryfallCard(q) {
   }
 }
 
+// ---------- Dateien hochladen und hineinziehen ----------
+async function uploadCollection(file) {
+  status("Sammlung wird hochgeladen …");
+  try {
+    const res = await call("PUT", "/api/collection", { text: await file.text() });
+    state.coll = null; state.edhrec = null; mc.data = null;
+    status(`Sammlung aktualisiert: ${res.cards} Karten aus ${res.source}`);
+    if (state.deck?.data) render();
+  } catch (err) { status(err.message, true); }
+}
+
+// Beim Ziehen einer Datei erscheinen zwei Ablageflächen (`data-drop`), je eine pro Ziel.
+function initDrop(targets) {
+  const zone = $("#drop");
+  const isFile = (e) => e.dataTransfer.types.includes("Files");
+  const over = (e) => e.target.closest?.("[data-drop]");
+  const mark = (el) => { for (const z of zone.children) z.classList.toggle("over", z === el); };
+  const hide = () => { zone.hidden = true; mark(null); };
+  window.addEventListener("dragover", (e) => {
+    if (!isFile(e)) return;
+    e.preventDefault(); // sonst öffnet der Browser die Datei
+    if (document.querySelector("dialog[open]")) { e.dataTransfer.dropEffect = "none"; return; }
+    zone.hidden = false;
+    mark(over(e));
+    e.dataTransfer.dropEffect = over(e) ? "copy" : "none";
+  });
+  window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) hide(); });
+  window.addEventListener("drop", async (e) => {
+    if (!isFile(e)) return;
+    e.preventDefault();
+    const target = over(e)?.dataset.drop, file = e.dataTransfer.files[0];
+    hide();
+    if (target && file) await targets[target](file);
+  });
+}
+
 // ---------- Start ----------
 async function init() {
   $("#new-deck").onclick = () => openLoad(false);
@@ -892,10 +967,9 @@ async function init() {
   $("#analyze").onclick = save;
   const takeFile = async (f) => { if (f) { $("#deck-text").value = await f.text(); if (!$("#deck-name").value) $("#deck-name").value = f.name.replace(/\.[^.]+$/, ""); } };
   $("#deck-file").onchange = async (e) => { await takeFile(e.target.files[0]); e.target.value = ""; };
-  document.body.addEventListener("dragover", (e) => e.preventDefault());
-  document.body.addEventListener("drop", async (e) => {
-    e.preventDefault();
-    if (e.dataTransfer.files[0]) { if ($("#load").hidden) openLoad(false); await takeFile(e.dataTransfer.files[0]); }
+  initDrop({
+    deck: async (f) => { if ($("#load").hidden) openLoad(false); await takeFile(f); $("#load").scrollIntoView(); },
+    collection: uploadCollection,
   });
   for (const b of document.querySelectorAll(".tabs button")) b.onclick = () => { state.kind = b.dataset.kind; render(); };
   for (const b of document.querySelectorAll("#view-seg button")) b.onclick = () => { state.view = b.dataset.view; writeHash(); render(); };
@@ -930,10 +1004,16 @@ async function init() {
   };
   $("#ed-commander").onkeydown = (e) => { if (e.key === "Enter") $("#ed-load").click(); };
   $("#ed-refresh").onclick = () => { state.edhrec = null; loadEdhrec(true); };
-  $("#ed-sort").onchange = (e) => { state.edSort = e.target.value; render(); };
+  $("#ed-sort").onchange = (e) => { state.edSort = e.target.value; state.edRev = false; render(); };
+  $("#ed-dir").onclick = () => { state.edRev = !state.edRev; render(); };
   $("#ed-group").onchange = (e) => {
     state.edGroup = e.target.checked;
     try { localStorage.setItem("mtg-utils.edGroup", state.edGroup ? "1" : "0"); } catch {}
+    render();
+  };
+  $("#ed-precon").onchange = (e) => {
+    state.edHidePrecon = e.target.checked;
+    try { localStorage.setItem("mtg-utils.edHidePrecon", state.edHidePrecon ? "1" : "0"); } catch {}
     render();
   };
   $("#ed-filter").onchange = (e) => { state.edFilter = e.target.value; render(); };
@@ -961,8 +1041,10 @@ async function init() {
   $("#tr-filter").onchange = (e) => { state.trFilter = e.target.value; render(); };
   $("#tr-rarity").onchange = (e) => { state.trRarity = e.target.value; render(); };
   $("#tr-finish").onchange = (e) => { state.trFinish = e.target.value; render(); };
-  $("#tr-sort").onchange = (e) => { state.trSort = e.target.value; render(); };
+  $("#tr-sort").onchange = (e) => { state.trSort = e.target.value; state.trRev = false; render(); };
+  $("#tr-dir").onclick = () => { state.trRev = !state.trRev; render(); };
   for (const b of document.querySelectorAll("#tr-view button")) b.onclick = () => { state.view = b.dataset.view; writeHash(); render(); };
+  initMine();
   $("#edit-categories").onclick = openCategories;
   $("#categories-close").onclick = () => $("#categories").close();
   $("#cat-add").onclick = () => $("#cat-table tbody").append(catEditRow());
@@ -975,15 +1057,7 @@ async function init() {
   $("#collection-file").onchange = async (e) => {
     const file = e.target.files[0];
     e.target.value = "";
-    if (!file) return;
-    status("Sammlung wird hochgeladen …");
-    try {
-      const res = await call("PUT", "/api/collection", { text: await file.text() });
-      state.coll = null; state.edhrec = null;
-      status(`Sammlung aktualisiert: ${res.cards} Karten aus ${res.source}`);
-      $("#status").style.color = "";
-      if (state.deck?.data) render();
-    } catch (err) { status(err.message, true); }
+    if (file) await uploadCollection(file);
   };
   $("#colors-only").onchange = (e) => { state.collRestricted = e.target.checked; state.coll = null; render(); };
   $("#export-all").onclick = () => exportCards(state.source === "collection" ? "Sammlung ohne Deck" : state.deck.name, allItems());
@@ -999,7 +1073,8 @@ async function init() {
     const a = h("a", { href: URL.createObjectURL(new Blob([$("#export-text").value], { type: "text/plain" })), download: name + ".txt" });
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
-  $("#sort").onchange = (e) => { state.sort = e.target.value; render(); };
+  $("#sort").onchange = (e) => { state.sort = e.target.value; state.sortRev = false; render(); };
+  $("#sort-dir").onclick = () => { state.sortRev = !state.sortRev; render(); };
   $("#close-all").onclick = () => { state.open = []; writeHash(); render(); };
   $("#tag-search").oninput = (e) => { state.search = e.target.value; renderTags(); };
   $("#detail-close").onclick = () => $("#detail").close();

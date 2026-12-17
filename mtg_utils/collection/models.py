@@ -5,6 +5,21 @@ from dataclasses import dataclass, field
 from ..names import match_key
 
 
+@dataclass(frozen=True)
+class CollectionRow:
+    """Eine Zeile des Exports: Karten eines Drucks in einer Ausführung."""
+
+    name: str
+    count: int
+    set: str = ""
+    number: str = ""
+    finish: str = ""
+    """Leer (Non-Foil), `foil` oder `etched`."""
+    language: str = ""
+    modified: str = ""
+    purchase_price: float | None = None
+
+
 @dataclass
 class Collection:
     """Anzahl je Karte, nach `match_key`. Edition, Sprache und Foil zählen nicht."""

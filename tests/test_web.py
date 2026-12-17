@@ -1,3 +1,4 @@
+from dataclasses import replace
 import json
 import threading
 import urllib.error
@@ -520,6 +521,30 @@ def test_app_edhrec(index, store, tmp_path):
     assert app.handle("PUT", f"/api/decks/{deck_id}", {"commander": 5})[0] == 400
     assert app.handle("PUT", f"/api/decks/{deck_id}", {"commander": None})[1]["commander"] is None
     assert app.handle("GET", f"/api/decks/{deck_id}/edhrec")[0] == 400
+
+
+def test_app_edhrec_precon(index, store, tmp_path):
+    from mtg_utils.precons import PreconStore
+
+    app = edhrec_app(index, store, tmp_path)
+    deck_id = app.handle("POST", "/api/decks", {"text": "1 Wrath"})[1]["id"]
+    app.handle("PUT", f"/api/decks/{deck_id}", {"commander": "Saruman, the White Hand"})
+    body = app.handle("GET", f"/api/decks/{deck_id}/edhrec")[1]
+    assert body["precon"] is None and not any(c["in_precon"] for c in body["data"]["cards"])
+
+    name = body["data"]["cards"][0]["name"]
+    page = app.edhrec.get("saruman-the-white-hand")
+    app.edhrec.get = lambda slug, refresh=False: replace(page, precon="Hosts of Mordor")
+    app.precons = PreconStore(tmp_path / "p", lambda url: precon_json(url, name))
+    body = app.handle("GET", f"/api/decks/{deck_id}/edhrec")[1]
+    assert body["precon"] == "Hosts of Mordor" and body["precon_error"] == ""
+    assert [c["name"] for c in body["data"]["cards"] if c["in_precon"]] == [name]
+
+
+def precon_json(url, name):
+    if url.endswith("DeckList.json"):
+        return {"data": [{"name": "The Hosts of Mordor", "type": "Commander Deck", "fileName": "Mordor_LTC"}]}
+    return {"data": {"commander": [], "mainBoard": [{"name": name}]}}
 
 
 def test_app_edhrec_errors(index, store, tmp_path):

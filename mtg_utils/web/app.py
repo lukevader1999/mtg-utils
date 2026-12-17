@@ -14,10 +14,11 @@ from .. import franchises
 from ..collection.models import Collection
 from ..deck import config as deck_config
 from ..errors import MtgUtilsError
+from ..precons import PreconStore
 from ..prices.models import PriceGuide
 from ..sets import SetStore, check_code, check_filter
 from ..tags.index import TagIndex
-from . import api, config
+from . import api, browse, config
 from .api import Fetch
 from .store import Store
 
@@ -95,8 +96,12 @@ class App:
         edhrec: edhrec_source.EdhrecStore | None = None,
         sets: SetStore | None = None,
         prices: Callable[[bool], PriceGuide] | None = None,
+        precons: PreconStore | None = None,
+        print_lookup: browse.PrintLookup | None = None,
     ) -> None:
-        self.edhrec, self.sets, self.prices = edhrec, sets, prices
+        self.print_lookup = print_lookup
+        self.collection_rows = getattr(collection, "rows", None)
+        self.edhrec, self.sets, self.prices, self.precons = edhrec, sets, prices, precons
         self.collection_prints = getattr(collection, "prints", None)
         self.save_collection = getattr(collection, "save", None)
         self.index, self.lookup, self.store, self.collection = index, lookup, store, collection
@@ -205,7 +210,14 @@ class App:
                     owned = self.collection()[1] if self.collection else None
                 except MtgUtilsError:
                     owned = None
-                data = api.build_edhrec(page, api.parse_deck(deck["text"]), owned, self.index, self.lookup)
+                precon_cards, precon_error = [], ""
+                if page.precon and self.precons:
+                    try:
+                        precon_cards = self.precons.cards(page.precon)
+                    except MtgUtilsError as error:  # die Empfehlungen bleiben nutzbar
+                        precon_error = str(error)
+                data = api.build_edhrec(
+                    page, api.parse_deck(deck["text"]), owned, self.index, self.lookup, precon_cards)
                 return 200, {
                     "commander": commander,
                     "slug": slug,
@@ -214,6 +226,8 @@ class App:
                     "error": page.error,
                     "decks": max((c.potential_decks for c in page.cards), default=0),
                     "owned_known": owned is not None,
+                    "precon": page.precon if precon_cards else None,
+                    "precon_error": precon_error,
                     "data": data,
                 }
             case ["treatments", "blacklist"]:
@@ -258,6 +272,12 @@ class App:
                     data = api.build_treatments(info, code, fetched, prints, guide)
                 data["query"] = extra
                 return 200, data
+            case ["collection", "cards"] if method == "GET":
+                if self.collection_rows is None or self.print_lookup is None or self.prices is None:
+                    raise HttpError(400, "Keine Sammlung konfiguriert.")
+                name, rows = self.collection_rows()
+                data = browse.build(rows, self.print_lookup, self.lookup, self.prices(False), self.index)
+                return 200, {**data, "source": name}
             case ["collection"]:
                 if method == "GET":
                     if self.collection is None:

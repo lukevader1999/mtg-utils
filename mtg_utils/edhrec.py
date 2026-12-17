@@ -103,6 +103,15 @@ def parse(raw: Any) -> list[EdhrecCard]:
     return list(cards.values())
 
 
+def precon_name(raw: Any) -> str:
+    """Name des Precons, in dem der Commander dieser Seite steckt, sonst leer."""
+    try:
+        name = raw["container"]["json_dict"]["card"]["precon"]
+    except (KeyError, TypeError):
+        return ""
+    return name if isinstance(name, str) else ""
+
+
 def fetch_page(slug: str) -> Any:
     request = urllib.request.Request(
         PAGE_URL.format(slug=slug), headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
@@ -131,6 +140,8 @@ class Page:
     """Veraltet: die Aktualisierung ist fehlgeschlagen, die gespeicherten Daten gelten weiter."""
     error: str = ""
     """Meldung der fehlgeschlagenen Aktualisierung (nur bei `stale`)."""
+    precon: str = ""
+    """Name des Precons des Commanders (leer: keiner)."""
 
 
 class EdhrecStore:
@@ -170,14 +181,14 @@ class EdhrecStore:
             raise MtgUtilsError("Ungültiger Commander-Name.")
         saved = self._saved(slug)
         if saved and not refresh and self._now() - saved[1] < self._max_age:
-            return Page(parse(saved[0]), saved[1], stale=False)
+            return Page(parse(saved[0]), saved[1], stale=False, precon=precon_name(saved[0]))
         try:
             raw = self._fetch(slug)
             cards = parse(raw)
         except MtgUtilsError as error:
             if saved:  # EDHREC weg oder verändert: die gespeicherten Daten bleiben nutzbar
-                return Page(parse(saved[0]), saved[1], stale=True, error=str(error))
+                return Page(parse(saved[0]), saved[1], stale=True, error=str(error), precon=precon_name(saved[0]))
             raise
         fetched = self._now()
         self._save(slug, raw, fetched)
-        return Page(cards, fetched, stale=False)
+        return Page(cards, fetched, stale=False, precon=precon_name(raw))

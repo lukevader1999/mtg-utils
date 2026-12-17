@@ -170,7 +170,8 @@ def type_group(type_line: str) -> str:
 
 
 def build_edhrec(
-    page: edhrec.Page, deck: Collection, owned: Collection | None, index: TagIndex, lookup: Fetch
+    page: edhrec.Page, deck: Collection, owned: Collection | None, index: TagIndex, lookup: Fetch,
+    precon: Iterable[str] = (),
 ) -> dict[str, Any]:
     """EDHREC-Karten eines Commanders im Format von `build`, mit Lift, Gruppe und Besitzstatus."""
     wanted = Collection()
@@ -178,6 +179,7 @@ def build_edhrec(
         wanted.add(card.name, 1)
     data = assemble(wanted, lookup(wanted.names.values()), index)
     by_key = {match_key(c.name): c for c in page.cards}
+    in_precon = {match_key(name) for name in precon}
     for card in data["cards"]:
         info = by_key[match_key(card["name"])]
         card.update(
@@ -188,6 +190,7 @@ def build_edhrec(
             num_decks=info.num_decks,
             in_deck=match_key(card["name"]) in deck.counts,
             owned=None if owned is None else owned.amount(card["name"]),
+            in_precon=match_key(card["name"]) in in_precon,
         )
     return data
 

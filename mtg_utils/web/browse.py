@@ -1,0 +1,189 @@
+"""Die eigene Sammlung zum Durchsuchen: je Druck und Ausführung ein Eintrag mit Preis und Tags.
+
+Die Kartendaten je Druck kommen von Scryfall (gesendet werden Set-Code und Sammlernummer),
+die Preise aus dem Cardmarket Price Guide.
+"""
+
+import json
+import os
+import tempfile
+import threading
+import time
+from collections.abc import Callable, Iterable
+from pathlib import Path
+from typing import Any
+
+from .. import cards, scryfall
+from ..collection.models import CollectionRow
+from ..errors import MtgUtilsError
+from ..names import match_key
+from ..prices.models import PriceGuide
+from ..tags.index import TagIndex
+from . import api
+from .lookup import Fetch
+
+MAX_AGE_SECONDS = 7 * 24 * 60 * 60  # Preise kommen getrennt, die Kartendaten ändern sich kaum
+
+PrintKey = tuple[str, str]  # (Set-Code, Sammlernummer)
+
+
+def _print_data(data: Any) -> dict[str, Any]:
+    """Antwort von Scryfall -> die Felder, die die Oberfläche braucht."""
+    card = cards._card(data)
+    try:
+        faces = data.get("card_faces") or [{}]
+        colors = data.get("colors")
+        if colors is None:
+            colors = [c for face in faces for c in face.get("colors") or ()]
+        text = data.get("oracle_text")
+        if text is None:
+            text = "\n//\n".join(str(face.get("oracle_text") or "") for face in faces)
+        return {
+            **api.card_json(card),
+            "oracle_id": card.oracle_id,
+            "color_identity": card.color_identity,
+            "colors": "".join(c for c in "WUBRG" if c in colors),
+            "oracle_text": text,
+            "set": str(data["set"]).lower(),
+            "set_name": str(data.get("set_name") or ""),
+            "number": str(data["collector_number"]),
+            "released": str(data.get("released_at") or ""),
+            "rarity": str(data.get("rarity") or ""),
+            "cardmarket_id": int(data.get("cardmarket_id") or 0),
+        }
+    except (KeyError, TypeError, AttributeError, ValueError):
+        raise MtgUtilsError("Scryfall: unerwartete Antwort.") from None
+
+
+def fetch_prints(keys: list[PrintKey]) -> dict[PrintKey, dict[str, Any]]:
+    """Höchstens `scryfall.BATCH_SIZE` Drucke; unbekannte fehlen im Ergebnis."""
+    response = scryfall.request_json(
+        scryfall.SCRYFALL_URL, {"identifiers": [{"set": s, "collector_number": n} for s, n in keys]}
+    )
+    if not isinstance(response, dict) or not isinstance(response.get("data"), list):
+        raise MtgUtilsError("Scryfall: unerwartete Antwort.")
+    found = [_print_data(item) for item in response["data"]]
+    return {(p["set"], p["number"].lower()): p for p in found}
+
+
+class PrintLookup:
+    """Drucke mit Zwischenspeicher im Speicher und auf der Festplatte."""
+
+    def __init__(
+        self,
+        cache_path: Path | None = None,
+        fetch: Callable[[list[PrintKey]], dict[PrintKey, dict[str, Any]]] = fetch_prints,
+        max_age: float = MAX_AGE_SECONDS,
+        refresh: bool = False,
+    ) -> None:
+        self._path, self._fetch, self._max_age = cache_path, fetch, max_age
+        self._known: dict[str, dict[str, Any]] = {}  # "set/nummer" -> {"saved", "print"}
+        self._lock = threading.Lock()
+        if cache_path and not refresh:
+            try:
+                entries = json.loads(cache_path.read_text(encoding="utf-8"))
+                now = time.time()
+                self._known = {k: e for k, e in entries.items() if now - e["saved"] < max_age}
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                pass
+
+    def _store(self) -> None:
+        if not self._path:
+            return
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            handle, temp_name = tempfile.mkstemp(dir=self._path.parent, suffix=".tmp")
+            temp = Path(temp_name)
+            try:
+                with os.fdopen(handle, "w", encoding="utf-8") as file:
+                    json.dump(self._known, file, ensure_ascii=False)
+                os.replace(temp, self._path)
+            finally:
+                temp.unlink(missing_ok=True)
+        except OSError:
+            pass  # der Zwischenspeicher ist nur eine Beschleunigung
+
+    def __call__(self, keys: Iterable[PrintKey]) -> dict[PrintKey, dict[str, Any]]:
+        keys = list(dict.fromkeys(keys))
+        with self._lock:  # gleichzeitige Anfragen fragen Scryfall nicht doppelt
+            missing = [k for k in keys if "/".join(k) not in self._known]
+            try:
+                for start in range(0, len(missing), scryfall.BATCH_SIZE):
+                    if start:
+                        time.sleep(scryfall.DELAY_SECONDS)
+                    found = self._fetch(missing[start : start + scryfall.BATCH_SIZE])
+                    now = time.time()
+                    self._known.update({"/".join(k): {"saved": now, "print": p} for k, p in found.items()})
+            finally:
+                if missing:
+                    self._store()
+            return {k: self._known[n]["print"] for k in keys if (n := "/".join(k)) in self._known}
+
+
+def _price(cardmarket_id: int, foil: bool, guide: PriceGuide) -> float | None:
+    entry = guide.prices.get(cardmarket_id)
+    if entry is None:
+        return None
+    value = entry.trend_foil if foil else entry.trend
+    return float(value) if value and value > 0 else None
+
+
+def build(
+    rows: list[CollectionRow], prints: PrintLookup, lookup: Fetch, guide: PriceGuide, index: TagIndex
+) -> dict[str, Any]:
+    """Karten im Format von `api.assemble` (`cards`, `tags`), je Druck und Ausführung eine."""
+    merged: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+    for row in rows:
+        key = (row.set, row.number.lower(), row.finish, "" if row.set and row.number else match_key(row.name))
+        entry = merged.setdefault(key, {
+            "name": row.name, "count": 0, "languages": [], "modified": "", "paid": 0.0, "paid_count": 0})
+        entry["count"] += row.count
+        if row.language and row.language not in entry["languages"]:
+            entry["languages"].append(row.language)
+        entry["modified"] = max(entry["modified"], row.modified)
+        if row.purchase_price is not None:
+            entry["paid"] += row.purchase_price * row.count
+            entry["paid_count"] += row.count
+
+    found = prints([(s, n) for s, n, _, _ in merged if s and n])
+    # Drucke, die Scryfall so nicht kennt, werden wenigstens über den Namen gefunden
+    unmatched = [e["name"] for (s, n, _, _), e in merged.items() if (s, n) not in found]
+    by_name = lookup(unmatched) if unmatched else {}
+
+    result: list[dict[str, Any]] = []
+    members: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    labels: dict[tuple[str, str], str] = {}
+    unknown: list[str] = []
+    for (code, number, finish, _), entry in merged.items():
+        data = found.get((code, number))
+        if data is None:
+            card = by_name.get(match_key(entry["name"]))
+            if card is None:
+                unknown.append(entry["name"])
+                continue
+            data = {**api.card_json(card), "oracle_id": card.oracle_id, "color_identity": card.color_identity,
+                    "colors": card.color_identity, "oracle_text": "", "set": code, "set_name": "",
+                    "number": number, "released": "", "rarity": "", "cardmarket_id": 0}
+        card_id = len(result)
+        oracle_id = data["oracle_id"]
+        result.append({
+            **{k: v for k, v in data.items() if k not in ("oracle_id", "cardmarket_id")},
+            "id": card_id,
+            "copies": entry["count"],
+            "finish": finish,
+            "languages": entry["languages"],
+            "modified": entry["modified"],
+            "paid": round(entry["paid"] / entry["paid_count"], 2) if entry["paid_count"] else None,
+            "price": _price(data["cardmarket_id"], finish != "", guide),
+        })
+        if not oracle_id:
+            continue
+        own = index.tags_of(oracle_id)
+        for tag in index.tags_of(oracle_id, include_ancestors=True):
+            kind = "direct" if tag in own else "inherited"
+            labels[(kind, tag.slug)] = tag.label
+            members.setdefault((kind, tag.slug), []).append({"id": card_id})
+
+    tags = [{"slug": slug, "label": labels[(kind, slug)], "kind": kind, "cards": members[(kind, slug)]}
+            for kind, slug in sorted(members, key=lambda k: (k[0], labels[k].casefold()))]
+    return {"cards": result, "tags": tags, "unknown": sorted(set(unknown)), "price_date": guide.created.isoformat()}

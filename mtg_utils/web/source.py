@@ -9,7 +9,7 @@ from pathlib import Path
 from .. import cache, files
 from ..collection import config as collection_config
 from ..collection import moxfield
-from ..collection.models import Collection
+from ..collection.models import Collection, CollectionRow
 from ..errors import MtgUtilsError
 from ..prices import config as prices_config
 from ..prices.catalog import parse_price_guide
@@ -64,6 +64,13 @@ class CollectionSource:
         if "names" not in self._parsed:
             self._parsed["names"] = moxfield.parse(text)
         return path.name, self._parsed["names"]  # type: ignore[return-value]
+
+    def rows(self) -> tuple[str, list[CollectionRow]]:
+        """(Dateiname, alle Zeilen mit Druck und Ausführung)."""
+        path, text = self._text()
+        if "rows" not in self._parsed:
+            self._parsed["rows"] = moxfield.parse_rows(text)
+        return path.name, self._parsed["rows"]  # type: ignore[return-value]
 
     def prints(self) -> tuple[str, dict[tuple[str, str], int]]:
         """(Dateiname, Anzahl je Druck nach (Edition, Collector Number))."""

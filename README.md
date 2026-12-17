@@ -8,7 +8,7 @@ Werkzeuge rund um Magic: The Gathering für Markdown-Notizen:
 - `missing` zeigt, welche Rares/Mythics eines Sets in der Moxfield-Sammlung fehlen.
 - `deck` schreibt die häufigsten Funktions-Tags eines Decks in eine Notiz.
 - `textlist` wandelt eine Moxfield-CSV in eine Textliste für den Moxfield-Import um.
-- `serve` startet eine Web-Oberfläche: Tags eines Decks mit Kartenbildern durchklicken, Deckaufbau-Übersicht, Karten der Sammlung ohne Deck, Treatments eines Sets mit Cardmarket-Preisen, Kartensuche.
+- `serve` startet eine Web-Oberfläche: Tags eines Decks mit Kartenbildern durchklicken, Deckaufbau-Übersicht, Karten der Sammlung ohne Deck, Treatments eines Sets mit Cardmarket-Preisen, die ganze Sammlung mit Filtern und Sortierungen, Kartensuche.
 
 Die Details stehen in [SPEC.md](SPEC.md).
 
@@ -85,7 +85,8 @@ Dann `http://127.0.0.1:8000/` im Browser öffnen. Der Start dauert beim ersten M
 Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0.0.0`.
 
 1. „Neues Deck“: Moxfield-CSV oder Textliste (`1 Sol Ring`) einfügen, eine Datei wählen oder
-   auf die Seite ziehen, einen Namen vergeben.
+   aus dem Explorer/Finder auf die Seite ziehen, einen Namen vergeben. Beim Ziehen erscheinen zwei
+   Flächen: „Als Deck“ und „Als Sammlung“.
 2. Links einen Tag anklicken: rechts klappen seine Karten mit Bildern auf, nochmal klicken
    schließt ihn. Mehrere Tags können offen sein, optional als Schnitt (UND) oder Vereinigung
    (ODER). „Bilder/Namen“ und der Regler „Größe“ steuern die Ansicht, ein Klick auf eine Karte
@@ -104,7 +105,8 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
    die Blacklist auf dem Server gespeichert.
 7. „EDHREC“ (ganz rechts): Commander wählen (je Deck gespeichert), dann stehen die beliebtesten
    Karten dieses Commanders bei EDHREC nach Typ sortiert da, absteigend nach **Lift** (oder
-   Synergie/Verbreitung), mit „Im Deck“ und „Besitz“. Filter zeigen z. B. nur Karten, die du
+   Synergie/Verbreitung; der Pfeil neben jeder Sortierung kehrt die Richtung um), mit „Im Deck“ und „Besitz“; „Bei EDHREC ansehen“ öffnet die Seite des Commanders. Führt der Commander einen Precon an,
+   blendet „Precon-Karten ausblenden“ dessen Karten aus (Liste von [MTGJSON](https://mtgjson.com)). Filter zeigen z. B. nur Karten, die du
    besitzt, aber nicht im Deck hast. Die Gruppierung nach Typ lässt sich ausschalten (eine Liste). EDHREC hat keine offizielle Schnittstelle: Die Daten werden
    je Commander dauerhaft in `data/web/edhrec/` gespeichert, nach 7 Tagen neu geladen, und bleiben
    nutzbar, falls EDHREC nicht mehr antwortet.
@@ -118,7 +120,7 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
    und dauert bei großen Sammlungen eine Weile (eine Ladeanzeige zeigt den Fortschritt). Die Karten
    liegen danach in `.cache/web_cards.json` (24 Stunden), auch nach einem Neustart geht es schnell.
    Aktualisieren: „Collection bei Moxfield“ (Kopfzeile) öffnet Moxfield, dort die Collection als CSV
-   exportieren; „Sammlung hochladen“ prüft die CSV und legt sie als neue Datei
+   exportieren; „Sammlung hochladen“ (oder die CSV auf „Als Sammlung“ ziehen) prüft die CSV und legt sie als neue Datei
    `data/moxfield-<Zeitstempel>.csv` ab. Sie gilt ab dann als Sammlung, auch wenn der Server mit
    `--collection` gestartet wurde (bis zum nächsten Neustart). Ältere Exporte bleiben liegen und
    werden nie überschrieben oder gelöscht.
@@ -131,8 +133,13 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
     Tabelle blendet man uninteressante Treatments dauerhaft aus („Ausgeblendet (n)“ holt sie zurück). Mit „Besitz abgleichen“
     erscheint je Karte, ob du genau diesen Druck oder nur eine andere Version besitzt, und man kann auf
     fehlende Drucke filtern (nutzt die Moxfield-CSV aus `data/`).
-11. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen, an EDHREC nur
-    der Name des gewählten Commanders.
+11. „Meine Sammlung“ zeigt deine ganze Sammlung, je Druck und Ausführung (Foil) ein Eintrag. Filter:
+    Text (Name, Typ, Regeltext), Tags, Set, Kartentyp, Seltenheit, Farben, Foil, Sprache, im Deck,
+    Manawert, Preis, Anzahl. Sortierungen: Name, Preis, Gesamtwert, Anzahl, zuletzt geändert,
+    Manawert, Farbe, Kartentyp, Seltenheit, Erscheinungsdatum, Set und Nummer, EDHREC-Rang,
+    Kaufpreis, Wertänderung. Für die Daten gehen Set-Code und Sammlernummer deiner Drucke an Scryfall.
+12. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen, an EDHREC nur
+    der Name des gewählten Commanders. Von MTGJSON werden nur Precon-Listen geladen.
 
 Details: [specs/web.md](specs/web.md).
 

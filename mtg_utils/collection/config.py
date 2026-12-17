@@ -11,3 +11,7 @@ MOXFIELD_NAME = "Name"
 MOXFIELD_EDITION = "Edition"
 MOXFIELD_NUMBER = "Collector Number"
 MOXFIELD_PROXY = "Proxy"  # optional; "True" zählt nicht als Besitz
+MOXFIELD_FOIL = "Foil"  # leer, "foil" oder "etched"
+MOXFIELD_LANGUAGE = "Language"
+MOXFIELD_MODIFIED = "Last Modified"
+MOXFIELD_PURCHASE_PRICE = "Purchase Price"

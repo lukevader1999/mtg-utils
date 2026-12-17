@@ -85,7 +85,14 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
   das Deck eigene Kategorien hat). Kategorie: `{name, tags: [Slug], type, min, max}` mit
   `min`/`max` ganzzahlig 0–200 oder `null`; Pflicht sind ein Name und mindestens ein Tag oder
   ein Typ, `min` ≤ `max`, höchstens 30 Kategorien. Ungültiges: `400`, nichts wird gespeichert.
-- **EDHREC:** Der Commander wird je Deck immer vom Nutzer gewählt (`commander`, Freitext bis 100
+- **Precon:** Nennt die EDHREC-Seite des Commanders einen Precon (`card.precon`), lädt
+  `precons.py` dessen Karten von MTGJSON (`DeckList.json`, Typ „Commander Deck“, Name ohne
+  führendes „The“ verglichen; dann `decks/<Datei>.json`, Commander und Mainboard) und speichert die
+  Namen dauerhaft in `data/web/precons/`. Die Antwort enthält `precon` (Name oder `null`),
+  `precon_error` und je Karte `in_precon`. Der Haken „Precon-Karten ausblenden“ erscheint nur mit
+  `precon`; der Browser merkt ihn sich. Ist MTGJSON nicht erreichbar, bleiben die Empfehlungen nutzbar.
+- **EDHREC:** Neben dem Stand verlinkt „Bei EDHREC ansehen“ die Commander-Seite
+  (`https://edhrec.com/commanders/<slug>`, neuer Tab). Der Commander wird je Deck immer vom Nutzer gewählt (`commander`, Freitext bis 100
   Zeichen, wird nicht automatisch erkannt). Slug: Vorderseitenname, ohne Akzente und Apostroph,
   Kleinbuchstaben, Bindestriche (`Saruman, the White Hand` → `saruman-the-white-hand`). Die
   Typlisten von EDHREC (Kreaturen, Instants, Sorceries, Artefakte, Verzauberungen, Planeswalker,
@@ -130,11 +137,27 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
   Ohne Sammlung: Fehler 400 mit Hinweis.
 - **Sammlung aktualisieren:** In der Kopfzeile öffnet „Collection bei Moxfield“ die Moxfield-Collection
   (`https://moxfield.com/collection`, neuer Tab); dort per Export die CSV laden. „Sammlung hochladen“
-  schickt sie an `PUT /api/collection`; Sammlung und EDHREC-Besitzstatus werden danach neu geladen.
+  (oder die Datei auf „Als Sammlung“ ziehen) schickt sie an `PUT /api/collection`; Sammlung und EDHREC-Besitzstatus werden danach neu geladen.
   Gespeichert wird als neue Datei mit Zeitstempel im Ordner `data/` (in `.gitignore`); ältere Exporte
   bleiben unverändert liegen und werden nie gelöscht. Da immer die neueste CSV zählt, gilt die
   hochgeladene danach; eine mit `--collection` gesetzte Datei wird für die laufende Sitzung ersetzt.
   Geprüft wird wie beim Lesen (Spalten `Count`, `Name`, mindestens eine Karte), sonst wird nichts gespeichert.
+- **Kartenmarke (EDHREC):** Unten links steht die Kennzahl der Sortierung (Lift oder Synergie),
+  dahinter die Verbreitung; bei Sortierung nach Verbreitung nur diese.
+- **Sortierrichtung:** Neben jeder Sortierung (Tag-Ansicht, EDHREC, Treatments) kehrt ein
+  Pfeilknopf die Richtung um; eine andere Sortierung setzt auf deren Standard zurück. Karten ohne
+  Preis bzw. EDHREC-Rang stehen immer am Ende.
+- **Meine Sammlung:** `GET /api/collection/cards` liefert je Druck und Ausführung der neuesten CSV
+  (ohne Proxys) eine Karte mit `set`, `set_name`, `number`, `released`, `rarity`, `colors`,
+  `color_identity`, `oracle_text`, `finish`, `languages`, `copies`, `modified`, `paid` (mittlerer
+  Kaufpreis) und `price` (Cardmarket-Trend der Ausführung), dazu `tags`, `unknown`, `price_date`,
+  `source`. Die Druckdaten kommen von Scryfall `cards/collection` (Set und Nummer), 7 Tage in
+  `.cache/web_prints.json`; unbekannte Drucke werden über den Namen gefunden. Filtern und Sortieren
+  passiert im Browser; je 200 Karten, „Mehr anzeigen“ lädt weitere. Karten ohne Wert für die
+  Sortierung stehen am Ende. „Exportieren“ fasst Drucke einer Karte zusammen.
+- **Dateien hineinziehen:** Zieht man eine Datei auf die Seite, erscheinen zwei Ablageflächen:
+  „Als Deck“ füllt das Deck-Formular (Name aus dem Dateinamen), „Als Sammlung“ lädt die CSV wie
+  „Sammlung hochladen“ hoch. Ist ein Dialog offen, wird die Datei ignoriert.
 - `GET /` und `GET /static/...` liefern die Oberfläche aus `mtg_utils/web/static/`.
 
 ## 5. Oberfläche
