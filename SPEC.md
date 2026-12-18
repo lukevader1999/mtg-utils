@@ -13,6 +13,7 @@ Utilities gilt. Die fachlichen Regeln stehen je Utility in einer eigenen Datei.
 | `missing` | Fehlende Rares/Mythics eines Sets aus der Moxfield-Sammlung | [specs/missing.md](specs/missing.md) | umgesetzt |
 | `deck` | Häufigste Funktions-Tags eines Decks (Moxfield-CSV) | [specs/deck.md](specs/deck.md) | umgesetzt |
 | `textlist` | Moxfield-CSV als Textliste für den Moxfield-Import | [specs/textlist.md](specs/textlist.md) | umgesetzt |
+| – | Datenquellen: Herkunft, Gültigkeit, Ablage, Ausfallverhalten | [specs/data-sources.md](specs/data-sources.md) | Entwurf |
 | `serve` | Web-Oberfläche: Deck-Tags mit Kartenbildern, Deckaufbau-Übersicht, Sammlung ohne Deck, Treatments eines Sets mit Cardmarket-Preisen, Kartensuche, Export | [specs/web.md](specs/web.md) | umgesetzt |
 
 ## 2. Aufruf
