@@ -42,11 +42,12 @@ const mcView = () => mc.views[mcMode()];
 const mcData = () => (mcMode() === "tag" ? (mc.tagData?.tag.slug === state.tagSlug ? mc.tagData : null) : mc.data);
 
 // Alle Karten mit diesem Tag zeigen; Farben vorbelegt mit der Farbidentität des Decks
-function openTag(slug, label = "") {
+function openTag(slug, label = "", filter = {}) {
   mc.tagError = "";  // erneut versuchen, auch nach einem Fehler
   state.tagSlug = slug; state.tagLabel = label || slug; state.source = "tag"; state.search = "";
   const view = mcNewView("edhrec");
   if (state.deck?.data?.colors) view.filter.colors = [...state.deck.data.colors];
+  Object.assign(view.filter, filter);
   mc.views.tag = view;
   if ($("#detail").open) $("#detail").close();
   $("#status").style.color = ""; status(""); writeHash(); render(); scrollTo(0, 0);

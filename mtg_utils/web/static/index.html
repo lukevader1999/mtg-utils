@@ -32,15 +32,21 @@
 
 <nav id="sourcebar" hidden>
   <div class="seg" id="source-seg">
-    <button type="button" data-source="deck" title="Karten nach Tags: die des Decks oder Kandidaten aus deiner Sammlung">Tags</button><button type="button" data-source="cards" title="Deine ganze Sammlung filtern und sortieren">Sammlung durchsuchen</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Deck-Analyse</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC-Tipps</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button><button type="button" data-source="tag" id="tag-tab" hidden title="Alle Karten des zuletzt gewählten Tags">Tag</button>
+    <button type="button" data-source="deck" title="Karten nach Tags: im Deck, aus deiner Sammlung oder alle Karten eines Tags">Tags</button><button type="button" data-source="cards" title="Deine ganze Sammlung filtern und sortieren">Sammlung durchsuchen</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Deck-Analyse</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC-Tipps</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button>
   </div>
   <div id="card-search-box">
     <input id="card-search" type="search" placeholder="Karte suchen, Tags ansehen …" autocomplete="off" aria-label="Karte suchen">
     <ul id="card-results" hidden></ul>
   </div>
-  <label id="scope-label" class="muted" hidden>Zeigen <select id="scope"><option value="deck">im Deck</option><option value="collection">in Sammlung, nicht im Deck</option></select></label>
+  <label id="scope-label" class="muted" hidden>Zeigen <select id="scope"><option value="deck">im Deck</option><option value="collection">in Sammlung, nicht im Deck</option><option value="all">alle Karten eines Tags</option><option value="out">nicht im Deck (ein Tag)</option><option value="neither">weder im Deck noch in Sammlung (ein Tag)</option></select></label>
   <label id="colors-label" class="muted" hidden><input id="colors-only" type="checkbox" checked> nur Farbidentität des Decks</label>
 </nav>
+
+<section id="tag-hint" hidden>
+  <h2>Tag wählen</h2>
+  <p class="muted">Diese Ansicht zeigt alle Karten eines einzelnen Tags. Wähle einen Tag des Decks, oder öffne einen anderen über die Suche oben oder über die Tags einer Karte.</p>
+  <div id="tag-hint-list"></div>
+</section>
 
 <section id="loading" role="status" aria-live="polite" hidden>
   <progress></progress>

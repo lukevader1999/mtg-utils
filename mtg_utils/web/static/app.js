@@ -10,7 +10,8 @@ const state = {
   open: [],             // Schlüssel "direct:removal"
   view: "images", mode: "separate", sort: "name",
   source: "deck",       // "deck", "collection" (Sammlung ohne Deck), "cards", "overview", "edhrec", "treatments", "tag"
-  scope: "deck",       // zuletzt gewählter Bereich des Tabs „Tags“: "deck" oder "collection"
+  scope: "deck",       // zuletzt gewählter Bereich des Tabs „Tags“: "deck", "collection" oder "tag"
+  pendingScope: "all", // Filter der Tag-Ansicht, solange noch kein Tag gewählt ist
   openCats: new Set(),  // aufgeklappte Kategorien der Übersicht
   coll: null,           // Antwort für "collection", wird beim ersten Öffnen geladen
   edhrec: null,         // Antwort für "edhrec" (Commander des Decks), wird beim ersten Öffnen geladen
@@ -29,7 +30,24 @@ const moxfieldUrl = (card) => "https://moxfield.com/collection?q=" + encodeURICo
 const moxfieldLink = (card, { text = "Moxfield", ...props } = {}) => h("a", { href: moxfieldUrl(card), target: "_blank", rel: "noopener",
   title: "In meiner Moxfield-Collection suchen", onclick: (e) => e.stopPropagation(), ...props }, text);
 // Die Tags-Ansicht hat zwei Bereiche (state.source "deck" oder "collection"), aber nur einen Tab
-const tabOf = (source) => (source === "collection" ? "deck" : source);
+const tabOf = (source) => (["collection", "tag"].includes(source) ? "deck" : source);
+// „Zeigen“ im Tab „Tags“: Bereiche „deck“/„collection“ oder die Tag-Ansicht mit voreingestellten Filtern
+const SCOPE_FILTERS = { all: { deck: "", owned: "" }, out: { deck: "out", owned: "" }, neither: { deck: "out", owned: "no" } };
+function scopeValue() {
+  if (state.source !== "tag") return state.source;
+  if (!state.tagSlug) return state.pendingScope;
+  const f = mc.views.tag.filter;
+  return Object.keys(SCOPE_FILTERS).find((k) => f.deck === SCOPE_FILTERS[k].deck && f.owned === SCOPE_FILTERS[k].owned) ?? "";
+}
+function renderTagHint() {
+  $("#app").hidden = true; $("#colors-label").hidden = true; hideLoading();
+  for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === tabOf(state.source));
+  const tags = [...new Map(state.deck.data.tags.map((t) => [t.slug, t])).values()].sort((a, b) => a.label.localeCompare(b.label));
+  $("#tag-hint-list").replaceChildren(...tags.map((t) => h("button", { class: "chip", type: "button",
+    onclick: () => openTag(t.slug, t.label, SCOPE_FILTERS[state.pendingScope]) }, t.label)));
+  $("#tag-hint").hidden = false;
+  if (!$("#status").style.color) status("");
+}
 const data = () => (state.source === "collection" ? state.coll : state.source === "edhrec" ? state.edhrec?.data
   : state.source === "treatments" ? state.trData : ["cards", "tag"].includes(state.source) ? mcData() : state.deck?.data);
 
@@ -231,12 +249,12 @@ async function fetchCollection() {
 function render() {
   $("#edhrec").hidden = $("#treatments").hidden = $("#mycards").hidden = true;
   $("#app").hidden = $("#sourcebar").hidden = !state.deck?.data;
-  if (state.source === "deck" || state.source === "collection") state.scope = state.source;
-  $("#scope-label").hidden = !["deck", "collection"].includes(state.source);
-  $("#scope").value = state.scope;
-  $("#tag-tab").hidden = !state.tagSlug;
-  $("#tag-tab").textContent = `Tag: ${state.tagLabel || state.tagSlug}`;
+  if (["deck", "collection", "tag"].includes(state.source)) state.scope = state.source;
+  $("#scope-label").hidden = !["deck", "collection", "tag"].includes(state.source);
+  $("#scope").value = scopeValue();
+  $("#tag-hint").hidden = true;
   if (!state.deck?.data) { hideLoading(); return; }
+  if (state.source === "tag" && !state.tagSlug) { renderTagHint(); return; }
   if (state.source === "collection" && !state.coll) {
     $("#app").hidden = true;  // sonst stünde die alte Ansicht neben der Ladeanzeige
     for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === tabOf(state.source));
@@ -1076,7 +1094,7 @@ async function init() {
   $("#cat-save").onclick = saveCategories;
   $("#cat-reset").onclick = () => putCategories(null);
   for (const b of document.querySelectorAll("#source-seg button")) b.onclick = () => {
-    state.source = b.dataset.source === "deck" ? state.scope : b.dataset.source; state.search = ""; $("#tag-search").value = "";
+    state.source = b.dataset.source === "deck" ? (state.scope === "tag" && !state.tagSlug ? "deck" : state.scope) : b.dataset.source; state.search = ""; $("#tag-search").value = "";
     $("#status").style.color = ""; status(""); writeHash(); render();
   };
   $("#collection-file").onchange = async (e) => {
@@ -1085,7 +1103,13 @@ async function init() {
     if (file) await uploadCollection(file);
   };
   $("#scope").onchange = (e) => {
-    state.source = e.target.value; state.search = ""; $("#tag-search").value = "";
+    const value = e.target.value;
+    if (value === "deck" || value === "collection") state.source = value;
+    else {
+      state.source = "tag"; state.pendingScope = value;
+      if (state.tagSlug) { Object.assign(mc.views.tag.filter, SCOPE_FILTERS[value]); mc.views.tag.limit = MC_PAGE; }
+    }
+    state.search = ""; $("#tag-search").value = "";
     $("#status").style.color = ""; status(""); writeHash(); render();
   };
   $("#colors-only").onchange = (e) => { state.collRestricted = e.target.checked; state.coll = null; render(); };

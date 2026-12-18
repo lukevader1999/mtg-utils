@@ -76,6 +76,8 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
    `data/moxfield-<Zeitstempel>.csv` ab. Sie gilt ab dann als Sammlung, auch wenn der Server mit
    `--collection` gestartet wurde (bis zum nächsten Neustart). Ältere Exporte bleiben liegen und
    werden nie überschrieben oder gelöscht.
+   „Zeigen“ hat drei weitere Werte, die alle Karten **eines** Tags zeigen (ohne Tag erscheint
+   eine Auswahl der Tags des Decks): „alle Karten eines Tags“, „nicht im Deck“ und „weder im Deck noch in Sammlung“.
 10. „Treatments“ zeigt zu einem Set (z. B. `blb`) alle Varianten: Showcase, Extended Art, Borderless,
     Full Art, Inverted, Surge Foil, Serialized usw. Die Tabelle nennt je Treatment Anzahl, günstigste
     und teuerste Karte und die Summe der Cardmarket-Trendpreise. Ein Klick auf eine Zeile zeigt die Karten
