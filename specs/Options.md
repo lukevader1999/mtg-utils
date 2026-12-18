@@ -8,6 +8,7 @@ In allen Anzeigen mit Karten soll nach folgenden Optionen jeweils auf- und abste
     - Synergie
 - Name
 - Manawert
+Das Sorting soll die Anzeige der Zusatzdaten bei Karten beeinflussen. Wenn nach Preis sortiert wird, soll der Preis mit angezeigt werden. Wenn nach einem EDHREC-Kriterium sortiert wird, soll das EDHREC-Kriterium mit angezeigt werden.
 # Filtering
 - Im Deck:
     - Ja/Nein/Beides

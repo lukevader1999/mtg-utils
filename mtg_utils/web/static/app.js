@@ -23,6 +23,7 @@ const state = {
   trSel: [], trData: null, trSets: null, trError: "", trLoading: false,
   trHidden: [], trFinish: "default", trSort: "price", trFilter: "all", trRarity: "all",
   collRestricted: true, // nur Karten in der Farbidentität des Decks
+  allRestricted: true,  // „Alle Karten des Tags“: nur Karten in der Farbidentität des Commanders (des Decks)
   tagSlug: "", tagLabel: "", // Tag-Ansicht: alle Karten mit diesem Tag
   sortRev: false, edRev: false, trRev: false, // Sortierrichtung gegenüber dem Standard umgekehrt
 };
@@ -263,8 +264,11 @@ function render() {
   const d = data();
   state.open = state.open.filter(tagByKey);
   for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === tabOf(state.source));
-  $("#colors-label").hidden = state.source !== "collection";
-  $("#colors-only").checked = state.collRestricted;
+  $("#colors-label").hidden = !["collection", "alltag"].includes(state.source);
+  $("#colors-only").checked = state.source === "alltag" ? state.allRestricted : state.collRestricted;
+  $("#colors-text").textContent = state.source === "alltag"
+    ? `nur Farbidentität des ${state.deck.commander ? "Commanders" : "Decks"} (${state.deck.data.colors || "farblos"})`
+    : "nur Farbidentität des Decks";
   if (!$("#status").style.color) {
     const unknown = d.unknown.length ? ` · nicht gefunden: ${d.unknown.join(", ")}` : "";
     status(state.source === "alltag"
@@ -802,8 +806,10 @@ function renderPanels() {
   $("#empty").hidden = state.open.length > 0;
   const tags = state.open.map(tagByKey);
   if (state.source === "alltag") for (const t of tags) loadAllTag(t.slug);
+  const fits = (c) => state.source !== "alltag" || !state.allRestricted
+    || [...(state.allData.cards[c.id].color_identity || "")].every((ch) => state.deck.data.colors.includes(ch));
   panels.replaceChildren(...tags.map((t) => {
-    const el = panel(t.label, t.cards, t, false, null, "images");
+    const el = panel(t.label, t.cards.filter(fits), t, false, null, "images");
     if (state.source === "alltag" && !state.allRes[t.slug]) {
       el.append(h("p", { class: state.allErr[t.slug] ? "err" : "muted" },
         state.allErr[t.slug] || "Alle Karten dieses Tags werden geladen … (beim ersten Mal kann das bei großen Tags dauern)"));
@@ -1142,7 +1148,10 @@ async function init() {
     state.source = b.dataset.scope; state.search = ""; $("#tag-search").value = "";
     $("#status").style.color = ""; status(""); writeHash(); render();
   };
-  $("#colors-only").onchange = (e) => { state.collRestricted = e.target.checked; state.coll = null; render(); };
+  $("#colors-only").onchange = (e) => {
+    if (state.source === "alltag") { state.allRestricted = e.target.checked; renderPanels(); return; }
+    state.collRestricted = e.target.checked; state.coll = null; render();
+  };
   $("#export-close").onclick = () => $("#export").close();
   $("#export-copy").onclick = async () => {
     const box = $("#export-text");
