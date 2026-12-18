@@ -47,7 +47,10 @@ aside{position:sticky;top:.5rem;max-height:calc(100vh - 1rem);display:flex;flex-
 #tag-list .bar{grid-column:1/4}
 #blacklist-text,#blacklist-deck-text{width:100%;font-family:ui-monospace,monospace;font-size:13px}
 #size-label{display:flex;align-items:center;gap:.4rem;font-size:13px}#size{padding:0}
-#scope-label,#colors-label{font-size:13px;display:flex;gap:.4rem;align-items:center}
+#scope-bar{display:flex;gap:1rem;align-items:center;justify-content:center;padding:.8rem 1rem 0}
+#scope-bar .seg{width:auto}
+#scope-bar .seg button{font-size:15px;padding:.45rem 1.1rem}
+#colors-label{font-size:13px;display:flex;gap:.4rem;align-items:center}
 #sourcebar{display:flex;gap:1rem;align-items:center;padding:.6rem 1rem 0}
 #sourcebar .seg{width:auto}
 main.overview{grid-template-columns:1fr}
@@ -148,3 +151,5 @@ footer{padding:1rem;text-align:center;font-size:13px}
 .tr-table .trhide{width:2rem;text-align:right}.tr-table .trhide button{visibility:hidden;padding:0 .4rem;font-size:12px;color:var(--muted)}
 .tr-table tr:hover .trhide button,.tr-table tr:focus-within .trhide button{visibility:visible}
 .tr-hidden{margin:-.5rem 0 1rem;font-size:13px}.tr-hidden .chips{margin-top:.4rem}
+#panels .err{color:#ff6b6b;padding:.4rem .8rem}
+#panels .muted{padding:.4rem .8rem}

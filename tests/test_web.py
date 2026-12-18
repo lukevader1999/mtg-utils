@@ -581,3 +581,14 @@ def test_app_edhrec_prices(index, store, tmp_path):
     cards = {c["name"]: c for c in app.handle("GET", f"/api/decks/{deck_id}/edhrec")[1]["data"]["cards"]}
     assert cards["Wrath"]["price"] == 1.5  # günstigster Trend aller Drucke
     assert cards["Pyroclasm"]["price"] is None
+
+def test_build_adds_price_only_with_price_lists(index, catalog, guide):
+    def fetch(names):
+        return {match_key(n): Card(n, "Artifact", "u", f"oid-{n}") for n in names}
+
+    plain = api.build("1 Sol Ring\n1 Unknown Card", index, fetch)
+    assert all(c["price"] is None for c in plain["cards"])
+    priced = api.build("1 Sol Ring\n1 Unknown Card", index, fetch, prices=(catalog, guide))
+    by_name = {c["name"]: c["price"] for c in priced["cards"]}
+    assert by_name["Sol Ring"] is not None and by_name["Sol Ring"] > 0
+    assert by_name["Unknown Card"] is None

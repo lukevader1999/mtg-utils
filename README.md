@@ -39,9 +39,10 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
 1. „Neues Deck“: Moxfield-CSV oder Textliste (`1 Sol Ring`) einfügen, eine Datei wählen oder
    aus dem Explorer/Finder auf die Seite ziehen, einen Namen vergeben. Beim Ziehen erscheinen zwei
    Flächen: „Als Deck“ und „Als Sammlung“.
-2. Links einen Tag anklicken: rechts klappen seine Karten mit Bildern auf, nochmal klicken
-   schließt ihn. Mehrere Tags können offen sein, optional als Schnitt (UND) oder Vereinigung
-   (ODER). „Bilder/Namen“ und der Regler „Größe“ steuern die Ansicht, ein Klick auf eine Karte
+2. Im Tab „Tags“ wählt der Umschalter über der Ansicht „Im Deck“ oder „In Sammlung, nicht im Deck“.
+   Links einen Tag anklicken: rechts klappen seine Karten mit Bildern auf, nochmal klicken
+   schließt ihn. Mehrere Tags können offen sein, jeder in einem eigenen Block. Der Regler
+   „Größe“ steuert die Ansicht, ein Klick auf eine Karte
    zeigt Details und ihre Tags. Der Link am Tag öffnet die Scryfall-Suche (nach EDHREC-Rang).
 3. Die Blacklist blendet unbrauchbare Tags aus: „⊘ Deck“ nur für das aktuelle Deck, „⊘ immer“
    für alle Decks. Der Knopf „Blacklist“ bearbeitet beide Listen als Text (`*` als Muster).
@@ -62,10 +63,10 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
    besitzt, aber nicht im Deck hast. Die Gruppierung nach Typ lässt sich ausschalten (eine Liste). EDHREC hat keine offizielle Schnittstelle: Die Daten werden
    je Commander dauerhaft in `data/web/edhrec/` gespeichert, nach 7 Tagen neu geladen, und bleiben
    nutzbar, falls EDHREC nicht mehr antwortet.
-8. „Exportieren“ am Tag (oder „Alle exportieren“) gibt die Karten als Textliste (`1 Sol Ring`)
+8. „Exportieren“ am Tag gibt die Karten als Textliste (`1 Sol Ring`)
    zum Kopieren oder als `.txt` aus, zum Einfügen in Moxfield (Deck → Import/Bulk Edit).
    Beim Deck zählt die Anzahl im Deck, bei der Sammlung immer 1.
-9. Im Tab „Tags“ stellt „Zeigen: in Sammlung, nicht im Deck“ dieselbe Tag-Ansicht für Karten dar, die du
+9. Im Tab „Tags“ stellt „In Sammlung, nicht im Deck“ dieselbe Tag-Ansicht für Karten dar, die du
    besitzt, aber nicht im Deck hast, standardmäßig nur in der Farbidentität des Decks (ohne
    Basic Lands). Die Sammlung ist der neueste Moxfield-Export in `data/`,
    oder `--collection <csv>`. Beim ersten Start lädt der Server im Hintergrund den Scryfall-Bulk
@@ -76,8 +77,6 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
    `data/moxfield-<Zeitstempel>.csv` ab. Sie gilt ab dann als Sammlung, auch wenn der Server mit
    `--collection` gestartet wurde (bis zum nächsten Neustart). Ältere Exporte bleiben liegen und
    werden nie überschrieben oder gelöscht.
-   „Zeigen“ hat drei weitere Werte, die alle Karten **eines** Tags zeigen (ohne Tag erscheint
-   eine Auswahl der Tags des Decks): „alle Karten eines Tags“, „nicht im Deck“ und „weder im Deck noch in Sammlung“.
 10. „Treatments“ zeigt zu einem Set (z. B. `blb`) alle Varianten: Showcase, Extended Art, Borderless,
     Full Art, Inverted, Surge Foil, Serialized usw. Die Tabelle nennt je Treatment Anzahl, günstigste
     und teuerste Karte und die Summe der Cardmarket-Trendpreise. Ein Klick auf eine Zeile zeigt die Karten
@@ -87,7 +86,9 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
     Tabelle blendet man uninteressante Treatments dauerhaft aus („Ausgeblendet (n)“ holt sie zurück). Mit „Besitz abgleichen“
     erscheint je Karte, ob du genau diesen Druck oder nur eine andere Version besitzt, und man kann auf
     fehlende Drucke filtern (nutzt die Moxfield-CSV aus `data/`).
-11. „Sammlung durchsuchen“ zeigt deine ganze Sammlung, je Druck und Ausführung (Foil) ein Eintrag. Filter:
+11. „Sammlung durchsuchen“ hat oben den Umschalter „Meine Sammlung / Alle Karten eines Tags“: „alle Karten eines Tags“ zeigt statt der Sammlung alle Karten eines
+    Tags (Tag über „↗ alle“, die Suche oder die Tags einer Karte wählen; „Deck“ und „Besitz“ filtern
+    danach, so entstehen „nicht im Deck“, „weder im Deck noch in Sammlung“ usw.). „Meine Sammlung“ zeigt deine ganze Sammlung, je Druck und Ausführung (Foil) ein Eintrag. Filter:
     Text (Name, Typ, Regeltext), Tags, Set, Kartentyp, Seltenheit, Farben, Foil, Sprache, im Deck,
     Manawert, Preis, Anzahl. Sortierungen: Name, Preis, Gesamtwert, Anzahl, zuletzt geändert,
     Manawert, Farbe, Kartentyp, Seltenheit, Erscheinungsdatum, Set und Nummer, EDHREC-Rang,

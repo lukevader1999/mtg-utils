@@ -41,14 +41,17 @@ def parse_deck(text: str) -> Collection:
     return deck
 
 
-def build(text: str, index: TagIndex, lookup: Fetch, colors: str | None = None) -> dict[str, Any]:
-    """Alles, was der Browser zum Filtern braucht, in einer Antwort."""
+def build(
+    text: str, index: TagIndex, lookup: Fetch, colors: str | None = None,
+    prices: tuple[Catalog, PriceGuide] | None = None,
+) -> dict[str, Any]:
+    """Alles, was der Browser zum Filtern braucht, in einer Antwort (mit `prices`: Preis je Karte)."""
     deck = parse_deck(text)
     if not deck.counts:
         raise MtgUtilsError("Das Deck enthält keine Karten.")
     if len(deck.counts) > config.MAX_CARDS:
         raise MtgUtilsError(f"Zu viele Karten (höchstens {config.MAX_CARDS}).")
-    return assemble(deck, lookup(deck.names.values()), index, colors)
+    return assemble(deck, lookup(deck.names.values()), index, colors, prices)
 
 
 def card_json(card: Card) -> dict[str, Any]:
@@ -79,7 +82,8 @@ def card_info(card: Card, index: TagIndex) -> dict[str, Any]:
 
 
 def assemble(
-    deck: Collection, found: dict[str, Card], index: TagIndex, colors: str | None = None
+    deck: Collection, found: dict[str, Card], index: TagIndex, colors: str | None = None,
+    prices: tuple[Catalog, PriceGuide] | None = None,
 ) -> dict[str, Any]:
     stats = count_tags(deck, found, index)
 
@@ -91,7 +95,8 @@ def assemble(
         if card is None or not card.oracle_id:
             continue
         number = len(cards)
-        cards.append({"id": number, "copies": amount, **card_json(card)})
+        cards.append({"id": number, "copies": amount, **card_json(card),
+                      "price": _cheapest(card.name, *prices) if prices else None})
         own = index.tags_of(card.oracle_id)
         if not own:
             untagged.append(number)
@@ -134,11 +139,13 @@ def _empty(colors: str, unknown: list[str]) -> dict[str, Any]:
 
 
 def build_candidates(
-    owned: Collection, deck_text: str, index: TagIndex, lookup: Fetch, restrict: bool = True
+    owned: Collection, deck_text: str, index: TagIndex, lookup: Fetch, restrict: bool = True,
+    prices: tuple[Catalog, PriceGuide] | None = None,
 ) -> dict[str, Any]:
     """Karten der Sammlung, die nicht im Deck stehen, im selben Format wie `build`.
 
     Basic Lands zählen nicht. Mit `restrict` bleiben nur Karten in der Farbidentität des Decks.
+    Mit `prices` trägt jede Karte ihren kleinsten Cardmarket-Trend (`price`).
     """
     deck = parse_deck(deck_text)
     deck_colors = build(deck_text, index, lookup)["colors"]
@@ -159,7 +166,7 @@ def build_candidates(
     unknown = sorted(n for k, n in keep.names.items() if k not in found)
     if not any(k in found for k in keep.counts):
         return _empty(deck_colors, unknown)
-    return assemble(keep, found, index, deck_colors)
+    return assemble(keep, found, index, deck_colors, prices)
 
 
 _TYPE_ORDER = ("land", "creature", "planeswalker", "battle", "instant", "sorcery", "artifact", "enchantment")
