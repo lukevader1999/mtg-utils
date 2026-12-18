@@ -34,6 +34,7 @@ DEFAULT_CATEGORIES = (
 )
 CARD_CACHE_FILE = "web_cards.json"  # in .cache/, 24 Stunden gültig
 PRINT_CACHE_FILE = "web_prints.json"  # in .cache/: Drucke der Sammlung, 7 Tage gültig
+ORACLE_CACHE_FILE = "web_oracles.json"  # in .cache/: Karten der Tag-Ansicht nach oracle_id, 7 Tage gültig
 MAX_CATEGORIES = 30
 MAX_CATEGORY_NAME = 60
 MAX_CATEGORY_TAGS = 30

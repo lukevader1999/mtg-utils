@@ -14,6 +14,8 @@ class TagIndex:
         self._parents: dict[str, tuple[str, ...]] = {}
         self._by_oracle: dict[str, set[str]] = {}
         self._by_slug: dict[str, Tag] = {}
+        self._by_tag: dict[str, set[str]] = {}  # Tag-ID -> direkt getaggte oracle_ids
+        self._children: dict[str, list[str]] = {}
 
     @classmethod
     def build(cls, tag_objects: Iterable[dict[str, Any]]) -> "TagIndex":
@@ -35,10 +37,14 @@ class TagIndex:
                 if not oracle_id:
                     raise MtgUtilsError(f"Tagging ohne 'oracle_id' im Tag '{slug}'.")
                 index._by_oracle.setdefault(oracle_id.lower(), set()).add(tag_id)
+                index._by_tag.setdefault(tag_id, set()).add(oracle_id.lower())
         if not index._tags:
             raise MtgUtilsError("Tag-Datei: unerwartete Datei, keine Oracle-Tags gefunden.")
         for alias, tag in aliases:  # Slugs haben Vorrang vor Aliasen
             index._by_slug.setdefault(alias, tag)
+        for tag_id, parents in index._parents.items():
+            for parent in parents:
+                index._children.setdefault(parent, []).append(tag_id)
         return index
 
     def tags_of(self, oracle_id: str, include_ancestors: bool = False) -> frozenset[Tag]:
@@ -56,3 +62,21 @@ class TagIndex:
 
     def tag_by_slug(self, slug: str) -> Tag | None:
         return self._by_slug.get(slug)
+
+    def oracle_ids(self, slug: str) -> dict[str, bool]:
+        """Karten mit dem Tag oder einem seiner Nachfahren: oracle_id -> direkt getaggt?"""
+        tag = self._by_slug.get(slug)
+        if tag is None:
+            return {}
+        result: dict[str, bool] = {}
+        seen: set[str] = set()
+        pending = [tag.id]
+        while pending:
+            tag_id = pending.pop()
+            if tag_id in seen:
+                continue  # Zyklus
+            seen.add(tag_id)
+            pending.extend(self._children.get(tag_id, ()))
+            for oracle_id in self._by_tag.get(tag_id, ()):
+                result[oracle_id] = result.get(oracle_id, False) or tag_id == tag.id
+        return result

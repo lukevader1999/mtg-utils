@@ -138,7 +138,16 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
     Manawert, Preis, Anzahl. Sortierungen: Name, Preis, Gesamtwert, Anzahl, zuletzt geändert,
     Manawert, Farbe, Kartentyp, Seltenheit, Erscheinungsdatum, Set und Nummer, EDHREC-Rang,
     Kaufpreis, Wertänderung. Für die Daten gehen Set-Code und Sammlernummer deiner Drucke an Scryfall.
-12. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen, an EDHREC nur
+12. Alle Karten eines Tags: In der Tag-Ansicht beim Tag „Alle Karten“ (Kopf der aufgeklappten Karten)
+    oder beim Überfahren in der Tag-Liste „↗ alle“ anklicken. Es erscheinen alle Karten mit diesem Tag
+    oder einem Kind-Tag (nicht nur die im Deck), mit „Im Deck“, Besitz und dem günstigsten
+    Cardmarket-Trend aller Drucke. Filter und Sortierungen wie bei „Meine Sammlung“, dazu „nur in
+    Sammlung“/„nicht in Sammlung“ und „nur direkt getaggt“; die Farben sind mit der Farbidentität des
+    Decks vorbelegt. Darüber eine Auswertung nach Kartentyp und Manawert, ein Klick filtert darauf.
+    Auch die Tags im Kartendialog führen hierher. Der Reiter „Tag: …“ bringt einen zurück. Beim ersten
+    Mal fragt der Server die Karten bei Scryfall ab (große Tags wie Ramp: bis zu zwei Minuten), danach
+    liegen sie 7 Tage in `.cache/web_oracles.json`.
+13. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen, an EDHREC nur
     der Name des gewählten Commanders. Von MTGJSON werden nur Precon-Listen geladen.
 
 Details: [specs/web.md](specs/web.md).

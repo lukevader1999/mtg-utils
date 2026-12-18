@@ -32,7 +32,7 @@
 
 <nav id="sourcebar" hidden>
   <div class="seg" id="source-seg">
-    <button type="button" data-source="deck" title="Die Karten des Decks nach Tags">Deck</button><button type="button" data-source="cards" title="Deine ganze Sammlung filtern und sortieren">Meine Sammlung</button><button type="button" data-source="collection" title="Karten aus deiner Sammlung, die noch nicht im Deck sind">Sammlung ohne Deck</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Übersicht</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button>
+    <button type="button" data-source="deck" title="Die Karten des Decks nach Tags">Deck</button><button type="button" data-source="cards" title="Deine ganze Sammlung filtern und sortieren">Meine Sammlung</button><button type="button" data-source="collection" title="Karten aus deiner Sammlung, die noch nicht im Deck sind">Sammlung ohne Deck</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Übersicht</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button><button type="button" data-source="tag" id="tag-tab" hidden title="Alle Karten des zuletzt gewählten Tags">Tag</button>
   </div>
   <div id="card-search-box">
     <input id="card-search" type="search" placeholder="Karte suchen, Tags ansehen …" autocomplete="off" aria-label="Karte suchen">
@@ -105,26 +105,28 @@
     <div id="ed-groups"></div>
   </section>
   <section id="mycards" hidden>
-    <div class="ov-head"><h2>Meine Sammlung</h2><span id="mc-info" class="muted"></span></div>
+    <div class="ov-head"><h2 id="mc-title">Meine Sammlung</h2><a id="mc-scryfall" target="_blank" rel="noopener" hidden>Bei Scryfall</a><span id="mc-info" class="muted"></span></div>
     <div class="toolbar">
       <input id="mc-text" type="search" placeholder="Name, Typ oder Regeltext" aria-label="Textsuche" autocomplete="off">
       <input id="mc-tags" list="mc-tag-list" placeholder="Tags, mit Komma = UND" aria-label="Tags" autocomplete="off">
       <datalist id="mc-tag-list"></datalist>
-      <select id="mc-set" aria-label="Set"></select>
+      <select id="mc-set" aria-label="Set" data-only="mine"></select>
       <select id="mc-type" aria-label="Kartentyp"><option value="">alle Typen</option></select>
-      <select id="mc-rarity" aria-label="Seltenheit"><option value="">alle Seltenheiten</option><option value="mythic">Mythic</option><option value="rare">Rare</option><option value="uncommon">Uncommon</option><option value="common">Common</option><option value="special">Special</option><option value="bonus">Bonus</option></select>
+      <select id="mc-rarity" aria-label="Seltenheit" data-only="mine"><option value="">alle Seltenheiten</option><option value="mythic">Mythic</option><option value="rare">Rare</option><option value="uncommon">Uncommon</option><option value="common">Common</option><option value="special">Special</option><option value="bonus">Bonus</option></select>
     </div>
     <div class="toolbar">
       <div class="seg" id="mc-colors"><button type="button" data-color="W" title="Weiß">W</button><button type="button" data-color="U" title="Blau">U</button><button type="button" data-color="B" title="Schwarz">B</button><button type="button" data-color="R" title="Rot">R</button><button type="button" data-color="G" title="Grün">G</button><button type="button" data-color="C" title="Farblos">C</button></div>
       <select id="mc-color-mode" aria-label="Farbfilter"><option value="within">höchstens diese Farben</option><option value="any">mindestens eine davon</option><option value="exact">genau diese Farben</option></select>
-      <select id="mc-finish" aria-label="Ausführung"><option value="">Foil und Non-Foil</option><option value="foil">nur Foil</option><option value="plain">nur Non-Foil</option></select>
-      <select id="mc-language" aria-label="Sprache"></select>
+      <select id="mc-finish" aria-label="Ausführung" data-only="mine"><option value="">Foil und Non-Foil</option><option value="foil">nur Foil</option><option value="plain">nur Non-Foil</option></select>
+      <select id="mc-language" aria-label="Sprache" data-only="mine"></select>
       <select id="mc-deck" aria-label="Deck"><option value="">im Deck und nicht</option><option value="in">nur im Deck</option><option value="out">nicht im Deck</option></select>
+      <select id="mc-owned" aria-label="Besitz" data-only="tag"><option value="">in Sammlung und nicht</option><option value="yes">nur in Sammlung</option><option value="no">nicht in Sammlung</option></select>
+      <select id="mc-direct" aria-label="Tag" data-only="tag"><option value="">direkt und über Kind-Tags</option><option value="1">nur direkt getaggt</option></select>
     </div>
     <div class="toolbar mc-ranges">
       <label class="muted">Manawert <input id="mc-cmc-min" type="number" min="0" placeholder="von"> – <input id="mc-cmc-max" type="number" min="0" placeholder="bis"></label>
       <label class="muted">Preis € <input id="mc-price-min" type="number" min="0" step="0.1" placeholder="von"> – <input id="mc-price-max" type="number" min="0" step="0.1" placeholder="bis"></label>
-      <label class="muted">Anzahl ab <input id="mc-count-min" type="number" min="1"></label>
+      <label class="muted" data-only="mine">Anzahl ab <input id="mc-count-min" type="number" min="1"></label>
       <button id="mc-reset" type="button">Filter zurücksetzen</button>
     </div>
     <div class="toolbar">
@@ -134,6 +136,7 @@
       <button id="mc-export" type="button" title="Die gefilterten Karten als Textliste">Exportieren</button>
       <strong id="mc-summary"></strong>
     </div>
+    <div id="mc-stats"></div>
     <div id="mc-note" role="status"></div>
     <div id="mc-result"></div>
   </section>

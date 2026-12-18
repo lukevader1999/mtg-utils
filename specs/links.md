@@ -1,5 +1,7 @@
 # Spezifikation: `links` – Kartennamen mit Scryfall verlinken
 
+Diese Funktionalität ist entstanden um Kartennamen in Obsidian mit Links auf die Karten in Scryfall zu ersetzen.
+
 Stand: umgesetzt. Gemeinsame Regeln stehen in [SPEC.md](../SPEC.md).
 
 ## Aufruf

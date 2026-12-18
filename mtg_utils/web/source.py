@@ -5,6 +5,7 @@ import time
 from datetime import datetime
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from .. import cache, files
 from ..collection import config as collection_config
@@ -81,9 +82,12 @@ class CollectionSource:
 
 
 class PriceSource:
-    """Cardmarket-Preisliste: im Speicher gehalten, nach 24 Stunden neu geladen (Datei-Cache in `.cache`)."""
+    """Cardmarket-Preisliste: im Speicher gehalten, nach 24 Stunden neu geladen (Datei-Cache in `.cache`).
 
-    def __init__(self, refresh: bool = False, load: Callable[[bool], PriceGuide] | None = None) -> None:
+    Mit `load` hält sie stattdessen andere Cardmarket-Daten, etwa den Produktkatalog.
+    """
+
+    def __init__(self, refresh: bool = False, load: Callable[[bool], Any] | None = None) -> None:
         self._refresh, self._load = refresh, load or self._download
         self._guide: PriceGuide | None = None
         self._loaded = 0.0

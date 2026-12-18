@@ -155,6 +155,19 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
   `.cache/web_prints.json`; unbekannte Drucke werden über den Namen gefunden. Filtern und Sortieren
   passiert im Browser; je 200 Karten, „Mehr anzeigen“ lädt weitere. Karten ohne Wert für die
   Sortierung stehen am Ende. „Exportieren“ fasst Drucke einer Karte zusammen.
+- **Alle Karten eines Tags:** `GET /api/tags/<slug>/cards` liefert alle Karten mit dem Tag oder
+  einem seiner Nachfahren (laut Tag-Datei) mit den Feldern von „Meine Sammlung“ (Druck: den von
+  Scryfall gewählten), dazu `direct` (direkt getaggt), `owned` (Anzahl in der Sammlung, `null` ohne
+  Sammlung) und `price` (kleinster Cardmarket-Trend aller Produkte des Namens laut Katalog), sowie
+  `tag` `{slug, label, search_uri}`, `tags`, `missing` (von Scryfall nicht gelieferte Karten),
+  `owned_known`, `price_date`. Unbekannter Tag: `400`. Die Karten kommen von Scryfall
+  `cards/collection` nach `oracle_id`, 7 Tage in `.cache/web_oracles.json`. In der Oberfläche
+  (`source=tag&tag=<slug>`) teilen sich die Ansicht und „Meine Sammlung“ Filter und Sortierungen;
+  jede Ansicht hat aber ihren eigenen Zustand. Einstiege: „Alle Karten“ im Kopf eines Tags, „↗ alle“
+  in der Tag-Liste, Tag-Chips im Kartendialog (außer in Deck- und Sammlungsansicht, dort öffnen sie
+  den Tag links). Die Farben sind mit der Farbidentität des Decks vorbelegt, Standardsortierung ist
+  der EDHREC-Rang. Die Auswertung (Typen, Manakurve ohne Länder) bezieht sich auf die gefilterten
+  Karten; ein Klick filtert darauf.
 - **Dateien hineinziehen:** Zieht man eine Datei auf die Seite, erscheinen zwei Ablageflächen:
   „Als Deck“ füllt das Deck-Formular (Name aus dem Dateinamen), „Als Sammlung“ lädt die CSV wie
   „Sammlung hochladen“ hoch. Ist ein Dialog offen, wird die Datei ignoriert.

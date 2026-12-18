@@ -16,7 +16,7 @@ from .deck import count as deck_count
 from .deck import note as deck_note
 from .edhrec import EdhrecStore
 from .precons import PreconStore
-from .web.browse import PrintLookup
+from .web.browse import PrintLookup, fetch_oracles
 from .errors import MtgUtilsError
 from .markdown import frontmatter_value
 from .names import match_key
@@ -335,6 +335,9 @@ def run_serve(args: argparse.Namespace) -> None:
             prices=PriceSource(args.refresh),
             precons=PreconStore(args.data_dir / web_config.PRECONS_DIR),
             print_lookup=PrintLookup(cache.CACHE_DIR / web_config.PRINT_CACHE_FILE, refresh=args.refresh),
+            oracle_lookup=PrintLookup(
+                cache.CACHE_DIR / web_config.ORACLE_CACHE_FILE, fetch_oracles, refresh=args.refresh),
+            catalog=PriceSource(args.refresh, load_catalog),
         )
         server = WebServer((args.host, args.port), app)
     except OSError as error:

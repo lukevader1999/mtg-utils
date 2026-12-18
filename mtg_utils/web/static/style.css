@@ -132,6 +132,9 @@ footer{padding:1rem;text-align:center;font-size:13px}
 #mc-text,#mc-tags{flex:1;min-width:16rem;max-width:26rem}
 #mc-colors button{flex:none;min-width:2.4rem}
 .mc-ranges input{width:5.5rem}.toolbar strong{margin-left:auto;align-self:center}
+#mc-stats{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin:.5rem 0}#mc-stats .muted{font-size:13px;margin-left:.4rem}
+#mc-scryfall{align-self:center;font-size:14px}
+.panel .all{margin-left:auto;font-size:13px}.panel .all+.exp{margin-left:0}
 #mc-note{margin:.6rem 0}#mc-note progress{width:min(360px,80%)}#mc-note .err{color:#ff6b6b}
 #tr-note{margin:.6rem 0}#tr-note progress{width:min(360px,80%)}#tr-note .err{color:#ff6b6b}
 .tr-table{width:100%;border-collapse:collapse;margin-bottom:1rem}

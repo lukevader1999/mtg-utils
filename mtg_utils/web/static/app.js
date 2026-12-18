@@ -20,6 +20,7 @@ const state = {
   trSel: [], trData: null, trSets: null, trError: "", trLoading: false,
   trHidden: [], trFinish: "default", trSort: "price", trFilter: "all", trRarity: "all",
   collRestricted: true, // nur Karten in der Farbidentität des Decks
+  tagSlug: "", tagLabel: "", // Tag-Ansicht: alle Karten mit diesem Tag
   sortRev: false, edRev: false, trRev: false, // Sortierrichtung gegenüber dem Standard umgekehrt
 };
 // Suche in der eigenen Moxfield-Collection (zeigt auch, in welchem Binder die Karte liegt)
@@ -27,7 +28,7 @@ const moxfieldUrl = (card) => "https://moxfield.com/collection?q=" + encodeURICo
 const moxfieldLink = (card, { text = "Moxfield", ...props } = {}) => h("a", { href: moxfieldUrl(card), target: "_blank", rel: "noopener",
   title: "In meiner Moxfield-Collection suchen", onclick: (e) => e.stopPropagation(), ...props }, text);
 const data = () => (state.source === "collection" ? state.coll : state.source === "edhrec" ? state.edhrec?.data
-  : state.source === "treatments" ? state.trData : state.source === "cards" ? mc.data : state.deck?.data);
+  : state.source === "treatments" ? state.trData : ["cards", "tag"].includes(state.source) ? mcData() : state.deck?.data);
 
 async function call(method, url, body) {
   const res = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -174,6 +175,7 @@ function writeHash() {
   if (state.source === "treatments" && state.trSet) p.set("set", state.trSet);
   if (state.source === "treatments" && state.trSet && state.trQuery) p.set("q", state.trQuery);
   if (state.source === "treatments" && state.trSel.length) p.set("tr", state.trSel.join(","));
+  if (state.source === "tag") p.set("tag", state.tagSlug);
   history.replaceState(null, "", "#" + p);
 }
 function readHash() {
@@ -181,7 +183,9 @@ function readHash() {
   state.open = (p.get("open") || "").split(",").filter(Boolean);
   state.view = p.get("view") === "names" ? "names" : "images";
   state.mode = ["and", "or"].includes(p.get("mode")) ? p.get("mode") : "separate";
-  state.source = ["cards", "collection", "overview", "edhrec", "treatments"].includes(p.get("source")) ? p.get("source") : "deck";
+  state.source = ["cards", "collection", "overview", "edhrec", "treatments", "tag"].includes(p.get("source")) ? p.get("source") : "deck";
+  if (p.get("tag")) state.tagSlug = state.tagLabel = p.get("tag");
+  if (state.source === "tag" && !state.tagSlug) state.source = "deck";
   if (p.get("set")) state.trSet = p.get("set").toLowerCase();
   state.trQuery = p.get("q") || "";
   state.trSel = (p.get("tr") || "").split(",").filter(Boolean);
@@ -224,6 +228,8 @@ async function fetchCollection() {
 function render() {
   $("#edhrec").hidden = $("#treatments").hidden = $("#mycards").hidden = true;
   $("#app").hidden = $("#sourcebar").hidden = !state.deck?.data;
+  $("#tag-tab").hidden = !state.tagSlug;
+  $("#tag-tab").textContent = `Tag: ${state.tagLabel || state.tagSlug}`;
   if (!state.deck?.data) { hideLoading(); return; }
   if (state.source === "collection" && !state.coll) {
     $("#app").hidden = true;  // sonst stünde die alte Ansicht neben der Ladeanzeige
@@ -234,7 +240,7 @@ function render() {
   }
   if (state.source !== "collection" || state.coll) $("#loading").hidden = true;
   if (state.source === "edhrec") { renderEdhrecTab(); return; }
-  if (state.source === "cards") { renderMine(); return; }
+  if (state.source === "cards" || state.source === "tag") { renderMine(); return; }
   if (state.source === "treatments") { renderTreatmentsTab(); return; }
   const d = data();
   state.open = state.open.filter(tagByKey);
@@ -700,7 +706,9 @@ function renderTags() {
     },
       h("span", {}, t.label, sub && h("span", { class: "hid" }, " " + sub)),
       h("span", { class: "n" }, `${t.count} · ${percent(t.share)}`),
-      h("span", { class: "hide" }, by
+      h("span", { class: "hide" },
+        h("button", { type: "button", title: "Alle Karten mit diesem Tag, auch außerhalb des Decks", onclick: stop(() => openTag(t.slug, t.label)) }, "↗ alle"),
+        by
         ? h("button", { type: "button", title: "Wieder einblenden", onclick: stop(() => unhide(t)) }, "＋ einblenden")
         : [h("button", { type: "button", title: "Nur in diesem Deck ausblenden", onclick: stop(() => hide(t, "deck")) }, "⊘ Deck"),
            h("button", { type: "button", title: "In allen Decks ausblenden", onclick: stop(() => hide(t, "global")) }, "⊘ immer")]),
@@ -752,6 +760,8 @@ function panel(title, items, tag, keepOrder = false, onClose = null) {
     h("summary", {},
       tag ? h("a", { href: tag.search_uri, target: "_blank", rel: "noopener", onclick: (e) => e.stopPropagation(), title: "Bei Scryfall suchen" }, title) : title,
       h("span", { class: "sub" }, `${copies} Karten` + (inDeck !== null ? ` · im Deck: ${inDeck ? inDeck.count : 0}` : "")),
+      tag && h("button", { class: "all", type: "button", title: "Alle Karten mit diesem Tag, auch außerhalb des Decks: filtern, sortieren, auswerten",
+        onclick: (e) => { e.preventDefault(); e.stopPropagation(); openTag(tag.slug, tag.label); } }, "Alle Karten"),
       h("button", { class: "exp", type: "button", title: "Karten als Textliste für den Moxfield-Import",
         onclick: (e) => { e.preventDefault(); e.stopPropagation(); exportCards(title, items); } }, "Exportieren"),
       (tag || onClose) && h("button", { class: "x", type: "button", "aria-label": "Schließen", title: "Schließen",
@@ -828,7 +838,7 @@ function hoverPreview(el, card) {
 
 // Karte im Dialog. `ctx`: {ds, where} für Karten aus dem Deck / der Sammlung (Tags anklickbar),
 // {external: {direct, inherited}} für beliebige Karten von Scryfall (Tags verlinken dorthin).
-function showDetail(card, ctx = { ds: data(), where: ["cards", "collection", "edhrec", "treatments"].includes(state.source) ? state.source : "deck" }) {
+function showDetail(card, ctx = { ds: data(), where: ["cards", "tag", "collection", "edhrec", "treatments"].includes(state.source) ? state.source : "deck" }) {
   $("#preview").hidden = true;
   const dlg = $("#detail");
   let back = false;
@@ -848,13 +858,16 @@ function showDetail(card, ctx = { ds: data(), where: ["cards", "collection", "ed
   $("#detail-mox").href = moxfieldUrl(card);
 
   const extra = $("#detail-extra");
-  extra.replaceChildren(...(ctx.where === "treatments" ? treatmentDetail(card) : ctx.where === "cards" ? mcDetail(card) : []));
+  extra.replaceChildren(...(ctx.where === "treatments" ? treatmentDetail(card) : ["cards", "tag"].includes(ctx.where) ? mcDetail(card) : []));
   const groups = ctx.external
     ? { direct: ctx.external.direct, inherited: ctx.external.inherited }
     : ctx.where === "treatments" ? { direct: [], inherited: [] }
     : Object.fromEntries(["direct", "inherited"].map((kind) => [kind,
         ctx.ds.tags.filter((t) => t.kind === kind && t.cards.some((c) => c.id === card.id)).map((t) => ({ slug: t.slug, label: t.label }))]));
-  const chip = (kind, t) => ctx.external || ctx.where === "edhrec" || ctx.where === "cards"
+  const chip = (kind, t) => (ctx.external || ["edhrec", "cards", "tag"].includes(ctx.where)) && state.deck?.data
+    ? h("button", { class: "chip", type: "button", title: "Alle Karten mit diesem Tag", "aria-pressed": state.source === "tag" && state.tagSlug === t.slug,
+        onclick: () => openTag(t.slug, t.label) }, t.label)
+    : ctx.external || ["edhrec", "cards", "tag"].includes(ctx.where)
     ? h("a", { class: "chip", href: `https://scryfall.com/search?order=edhrec&q=otag%3A${encodeURIComponent(t.slug)}`, target: "_blank", rel: "noopener", title: "Bei Scryfall suchen" }, t.label)
     : h("button", { class: "chip", type: "button", "aria-pressed": state.open.includes(`${kind}:${t.slug}`),
         onclick: () => {
@@ -927,7 +940,7 @@ async function uploadCollection(file) {
   status("Sammlung wird hochgeladen …");
   try {
     const res = await call("PUT", "/api/collection", { text: await file.text() });
-    state.coll = null; state.edhrec = null; mc.data = null;
+    state.coll = null; state.edhrec = null; mc.data = null; mc.tagData = null;
     status(`Sammlung aktualisiert: ${res.cards} Karten aus ${res.source}`);
     if (state.deck?.data) render();
   } catch (err) { status(err.message, true); }

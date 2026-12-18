@@ -1,4 +1,5 @@
-"""Die eigene Sammlung zum Durchsuchen: je Druck und Ausführung ein Eintrag mit Preis und Tags.
+"""Karten zum Durchsuchen: die eigene Sammlung (je Druck und Ausführung ein Eintrag) und alle
+Karten eines Tags, jeweils mit Preis und Tags.
 
 Die Kartendaten je Druck kommen von Scryfall (gesendet werden Set-Code und Sammlernummer),
 die Preise aus dem Cardmarket Price Guide.
@@ -14,9 +15,11 @@ from pathlib import Path
 from typing import Any
 
 from .. import cards, scryfall
-from ..collection.models import CollectionRow
+from ..collection.models import Collection, CollectionRow
 from ..errors import MtgUtilsError
 from ..names import match_key
+from ..prices import pricing
+from ..prices.catalog import Catalog
 from ..prices.models import PriceGuide
 from ..tags.index import TagIndex
 from . import api
@@ -24,7 +27,7 @@ from .lookup import Fetch
 
 MAX_AGE_SECONDS = 7 * 24 * 60 * 60  # Preise kommen getrennt, die Kartendaten ändern sich kaum
 
-PrintKey = tuple[str, str]  # (Set-Code, Sammlernummer)
+PrintKey = tuple[str, ...]  # (Set-Code, Sammlernummer) oder (oracle_id,)
 
 
 def _print_data(data: Any) -> dict[str, Any]:
@@ -66,8 +69,17 @@ def fetch_prints(keys: list[PrintKey]) -> dict[PrintKey, dict[str, Any]]:
     return {(p["set"], p["number"].lower()): p for p in found}
 
 
+def fetch_oracles(keys: list[PrintKey]) -> dict[PrintKey, dict[str, Any]]:
+    """Höchstens `scryfall.BATCH_SIZE` Karten nach oracle_id (Scryfall wählt den Druck)."""
+    response = scryfall.request_json(scryfall.SCRYFALL_URL, {"identifiers": [{"oracle_id": k[0]} for k in keys]})
+    if not isinstance(response, dict) or not isinstance(response.get("data"), list):
+        raise MtgUtilsError("Scryfall: unerwartete Antwort.")
+    found = [_print_data(item) for item in response["data"]]
+    return {(p["oracle_id"].lower(),): p for p in found if p["oracle_id"]}
+
+
 class PrintLookup:
-    """Drucke mit Zwischenspeicher im Speicher und auf der Festplatte."""
+    """Drucke (oder Karten nach oracle_id) mit Zwischenspeicher im Speicher und auf der Festplatte."""
 
     def __init__(
         self,
@@ -151,8 +163,7 @@ def build(
     by_name = lookup(unmatched) if unmatched else {}
 
     result: list[dict[str, Any]] = []
-    members: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    labels: dict[tuple[str, str], str] = {}
+    oracle_ids: list[str] = []
     unknown: list[str] = []
     for (code, number, finish, _), entry in merged.items():
         data = found.get((code, number))
@@ -176,6 +187,17 @@ def build(
             "paid": round(entry["paid"] / entry["paid_count"], 2) if entry["paid_count"] else None,
             "price": _price(data["cardmarket_id"], finish != "", guide),
         })
+        oracle_ids.append(oracle_id)
+
+    return {"cards": result, "tags": _tag_list(oracle_ids, index), "unknown": sorted(set(unknown)),
+            "price_date": guide.created.isoformat()}
+
+
+def _tag_list(oracle_ids: list[str], index: TagIndex) -> list[dict[str, Any]]:
+    """Tags der Karten (Position in der Liste = `id`), direkt und über Eltern-Tags."""
+    members: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    labels: dict[tuple[str, str], str] = {}
+    for card_id, oracle_id in enumerate(oracle_ids):
         if not oracle_id:
             continue
         own = index.tags_of(oracle_id)
@@ -183,7 +205,40 @@ def build(
             kind = "direct" if tag in own else "inherited"
             labels[(kind, tag.slug)] = tag.label
             members.setdefault((kind, tag.slug), []).append({"id": card_id})
-
-    tags = [{"slug": slug, "label": labels[(kind, slug)], "kind": kind, "cards": members[(kind, slug)]}
+    return [{"slug": slug, "label": labels[(kind, slug)], "kind": kind, "cards": members[(kind, slug)]}
             for kind, slug in sorted(members, key=lambda k: (k[0], labels[k].casefold()))]
-    return {"cards": result, "tags": tags, "unknown": sorted(set(unknown)), "price_date": guide.created.isoformat()}
+
+
+def build_tag(
+    slug: str, index: TagIndex, oracles: PrintLookup, guide: PriceGuide, catalog: Catalog,
+    owned: Collection | None,
+) -> dict[str, Any]:
+    """Alle Karten mit dem Tag (oder einem Kind-Tag), mit günstigstem Cardmarket-Trend und Besitz."""
+    tag = index.tag_by_slug(slug)
+    if tag is None:
+        raise MtgUtilsError(f"Unbekannter Tag „{slug}“.")
+    tagged = index.oracle_ids(tag.slug)
+    found = oracles([(oracle_id,) for oracle_id in sorted(tagged)])
+    result: list[dict[str, Any]] = []
+    oracle_ids: list[str] = []
+    for (oracle_id,), data in sorted(found.items(), key=lambda item: item[1]["name"]):
+        match = catalog.find(data["name"])
+        prices = [guide.prices[i] for i in match.product_ids if i in guide.prices] if match else []
+        result.append({
+            **{k: v for k, v in data.items() if k not in ("oracle_id", "cardmarket_id")},
+            "id": len(result),
+            "copies": 1,
+            "direct": tagged[oracle_id],
+            "owned": None if owned is None else owned.amount(data["name"]),
+            "price": pricing.minimum(p.trend for p in prices),
+        })
+        oracle_ids.append(oracle_id)
+    return {
+        "tag": {"slug": tag.slug, "label": tag.label,
+                "search_uri": f"https://scryfall.com/search?order=edhrec&q=otag%3A{tag.slug}"},
+        "cards": result,
+        "tags": _tag_list(oracle_ids, index),
+        "missing": len(tagged) - len(found),
+        "owned_known": owned is not None,
+        "price_date": guide.created.isoformat(),
+    }

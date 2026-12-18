@@ -15,6 +15,7 @@ from ..collection.models import Collection
 from ..deck import config as deck_config
 from ..errors import MtgUtilsError
 from ..precons import PreconStore
+from ..prices.catalog import Catalog
 from ..prices.models import PriceGuide
 from ..sets import SetStore, check_code, check_filter
 from ..tags.index import TagIndex
@@ -98,8 +99,10 @@ class App:
         prices: Callable[[bool], PriceGuide] | None = None,
         precons: PreconStore | None = None,
         print_lookup: browse.PrintLookup | None = None,
+        oracle_lookup: browse.PrintLookup | None = None,
+        catalog: Callable[[bool], Catalog] | None = None,
     ) -> None:
-        self.print_lookup = print_lookup
+        self.print_lookup, self.oracle_lookup, self.catalog = print_lookup, oracle_lookup, catalog
         self.collection_rows = getattr(collection, "rows", None)
         self.edhrec, self.sets, self.prices, self.precons = edhrec, sets, prices, precons
         self.collection_prints = getattr(collection, "prints", None)
@@ -272,6 +275,15 @@ class App:
                     data = api.build_treatments(info, code, fetched, prints, guide)
                 data["query"] = extra
                 return 200, data
+            case ["tags", slug, "cards"] if method == "GET":
+                if self.oracle_lookup is None or self.prices is None or self.catalog is None:
+                    raise HttpError(400, "Tag-Ansicht nicht verfügbar.")
+                try:
+                    owned = self.collection()[1] if self.collection else None
+                except MtgUtilsError:
+                    owned = None  # ohne Sammlung bleibt der Besitz unbekannt
+                return 200, browse.build_tag(slug, self.index, self.oracle_lookup, self.prices(False),
+                                             self.catalog(False), owned)
             case ["collection", "cards"] if method == "GET":
                 if self.collection_rows is None or self.print_lookup is None or self.prices is None:
                     raise HttpError(400, "Keine Sammlung konfiguriert.")
