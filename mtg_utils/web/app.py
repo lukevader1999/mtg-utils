@@ -101,7 +101,9 @@ class App:
         print_lookup: browse.PrintLookup | None = None,
         oracle_lookup: browse.PrintLookup | None = None,
         catalog: Callable[[bool], Catalog] | None = None,
+        card_index: Any = None,
     ) -> None:
+        self.card_index = card_index
         self.print_lookup, self.oracle_lookup, self.catalog = print_lookup, oracle_lookup, catalog
         self.collection_rows = getattr(collection, "rows", None)
         self.edhrec, self.sets, self.prices, self.precons = edhrec, sets, prices, precons
@@ -249,6 +251,10 @@ class App:
                 return 200, {"set": franchises.SET_CODE, "franchises": [
                     {"key": f.key, "name": f.name, "count": f.count, "query": f.query, "note": f.note}
                     for f in franchises.FRANCHISES]}
+            case ["index"] if method == "GET":
+                if self.card_index is None:
+                    raise HttpError(404, "Kein Kartenindex.")
+                return 200, self.card_index.status()
             case ["sets"] if method == "GET":
                 if self.sets is None:
                     raise HttpError(400, "Sets sind nicht konfiguriert.")

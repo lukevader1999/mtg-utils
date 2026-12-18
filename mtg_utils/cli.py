@@ -1,11 +1,14 @@
 """Einstiegspunkt: der Unterbefehl `serve` startet die Web-Oberfläche."""
 
 import argparse
+import signal
 import sys
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import cache
+from . import cache, env
+from .cardindex import CardIndex
 from .edhrec import EdhrecStore
 from .errors import MtgUtilsError
 from .precons import PreconStore
@@ -15,7 +18,8 @@ from .sets import SetStore
 from .tags import bulk as tags_bulk
 from .web import config as web_config
 from .web.app import App as WebApp
-from .web.browse import PrintLookup, fetch_oracles
+from . import indexed
+from .web.browse import PrintLookup
 from .web.lookup import CardLookup
 from .web.server import WebServer
 from .web.source import CollectionSource, PriceSource
@@ -28,24 +32,41 @@ def load_catalog(refresh: bool) -> Catalog:
     )
 
 
+def _stop_on_sigterm(server: WebServer) -> None:
+    """SIGTERM beendet `serve_forever` geordnet (Exit-Code 0); `shutdown` darf nicht im Signal-Thread blockieren."""
+    def handler(signum: int, frame: object) -> None:
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    try:
+        signal.signal(signal.SIGTERM, handler)
+    except ValueError:  # nicht im Hauptthread (Tests)
+        pass
+
+
 def run_serve(args: argparse.Namespace) -> None:
+    env.ensure_dir(args.data_dir, env.DATA_DIR_VAR)
+    env.ensure_dir(cache.CACHE_DIR, env.CACHE_DIR_VAR)
     index = tags_bulk.load_index(args.refresh)
-    lookup = CardLookup(cache_path=cache.CACHE_DIR / web_config.CARD_CACHE_FILE, refresh=args.refresh)
+    card_index = CardIndex()
+    card_index.start(args.refresh)  # im Hintergrund: Server und Oberfläche sind sofort erreichbar
+    lookup = CardLookup(fetch=indexed.cards(card_index), delay=0)
     try:
         app = WebApp(
             index, lookup, Store(args.data_dir), CollectionSource(args.collection),
             edhrec=EdhrecStore(args.data_dir / web_config.EDHREC_DIR),
-            sets=SetStore(cache.CACHE_DIR / web_config.SETS_DIR),
+            sets=SetStore(index=card_index),
+            named=indexed.named(card_index),
             prices=PriceSource(args.refresh),
             precons=PreconStore(args.data_dir / web_config.PRECONS_DIR),
-            print_lookup=PrintLookup(cache.CACHE_DIR / web_config.PRINT_CACHE_FILE, refresh=args.refresh),
-            oracle_lookup=PrintLookup(
-                cache.CACHE_DIR / web_config.ORACLE_CACHE_FILE, fetch_oracles, refresh=args.refresh),
+            print_lookup=PrintLookup(fetch=indexed.prints(card_index), delay=0),
+            oracle_lookup=PrintLookup(fetch=indexed.oracles(card_index), delay=0),
             catalog=PriceSource(args.refresh, load_catalog),
+            card_index=card_index,
         )
         server = WebServer((args.host, args.port), app)
     except OSError as error:
         raise MtgUtilsError(f"Server nicht startbar ({error}).") from None
+    _stop_on_sigterm(server)
     print(f"Läuft auf http://{args.host}:{server.server_port}/ (Beenden mit Strg+C)", flush=True)
     try:
         server.serve_forever()
@@ -61,8 +82,8 @@ def _arguments() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(required=True, metavar="unterbefehl")
     serve = commands.add_parser("serve", help="Web-Oberfläche starten")
-    serve.add_argument("--host", default=web_config.DEFAULT_HOST, help="Adresse (Standard: %(default)s)")
-    serve.add_argument("--port", type=int, default=web_config.DEFAULT_PORT, help="Port (Standard: %(default)s)")
+    serve.add_argument("--host", default=env.host(web_config.DEFAULT_HOST), help="Adresse (Standard: %(default)s)")
+    serve.add_argument("--port", type=int, default=env.port(web_config.DEFAULT_PORT), help="Port (Standard: %(default)s)")
     serve.add_argument(
         "--data-dir", type=Path, default=web_config.DATA_DIR,
         help="Ordner für gespeicherte Decks und Blacklist (Standard: %(default)s)",
@@ -82,8 +103,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
 
-    args = _arguments().parse_args(argv)
     try:
+        args = _arguments().parse_args(argv)
         args.run(args)
     except MtgUtilsError as error:
         print(f"Fehler: {error}", file=sys.stderr)

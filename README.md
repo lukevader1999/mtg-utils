@@ -50,7 +50,7 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
    offene Netz stellen.
 5. Das Suchfeld oben rechts findet Karten im Deck und in der Sammlung oder bei Scryfall (auch
    beliebige Karten, Name darf ungenau sein) und zeigt ihre Tags und Oberkategorien.
-6. „Übersicht“ zeigt die Zusammensetzung des Decks: Kategorien (Länder, Ramp, Karten ziehen,
+6. „Deck-Analyse“ zeigt die Zusammensetzung des Decks: Kategorien (Länder, Ramp, Karten ziehen,
    Removal, Board Wipes, Schutz, Recursion, Tutoren) mit Anzahl, Zielbereich und Ampel
    (Richtwerte für Commander), dazu Kartentypen und Manakurve. Ein Klick auf eine Kategorie
    zeigt ihre Karten. „Kategorien anpassen“ ändert Tags und Zielbereiche je Deck. Sie werden wie
@@ -65,12 +65,12 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
 8. „Exportieren“ am Tag (oder „Alle exportieren“) gibt die Karten als Textliste (`1 Sol Ring`)
    zum Kopieren oder als `.txt` aus, zum Einfügen in Moxfield (Deck → Import/Bulk Edit).
    Beim Deck zählt die Anzahl im Deck, bei der Sammlung immer 1.
-9. „Sammlung ohne Deck“ (Reiter über der Ansicht) zeigt dieselbe Tag-Ansicht für Karten, die du
+9. Im Tab „Tags“ stellt „Zeigen: in Sammlung, nicht im Deck“ dieselbe Tag-Ansicht für Karten dar, die du
    besitzt, aber nicht im Deck hast, standardmäßig nur in der Farbidentität des Decks (ohne
    Basic Lands). Die Sammlung ist der neueste Moxfield-Export in `data/`,
-   oder `--collection <csv>`. Der erste Aufruf nach dem Start fragt alle Namen bei Scryfall ab
-   und dauert bei großen Sammlungen eine Weile (eine Ladeanzeige zeigt den Fortschritt). Die Karten
-   liegen danach in `.cache/web_cards.json` (24 Stunden), auch nach einem Neustart geht es schnell.
+   oder `--collection <csv>`. Beim ersten Start lädt der Server im Hintergrund den Scryfall-Bulk
+   `all_cards` (ca. 217 MB) und baut daraus `.cache/cards.sqlite` (Stand: `GET /api/index`);
+   bis dahin fragt er Scryfall einzeln ab, danach läuft alles lokal. Der Index gilt 7 Tage.
    Aktualisieren: „Collection bei Moxfield“ (Kopfzeile) öffnet Moxfield, dort die Collection als CSV
    exportieren; „Sammlung hochladen“ (oder die CSV auf „Als Sammlung“ ziehen) prüft die CSV und legt sie als neue Datei
    `data/moxfield-<Zeitstempel>.csv` ab. Sie gilt ab dann als Sammlung, auch wenn der Server mit
@@ -85,7 +85,7 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
     Tabelle blendet man uninteressante Treatments dauerhaft aus („Ausgeblendet (n)“ holt sie zurück). Mit „Besitz abgleichen“
     erscheint je Karte, ob du genau diesen Druck oder nur eine andere Version besitzt, und man kann auf
     fehlende Drucke filtern (nutzt die Moxfield-CSV aus `data/`).
-11. „Meine Sammlung“ zeigt deine ganze Sammlung, je Druck und Ausführung (Foil) ein Eintrag. Filter:
+11. „Sammlung durchsuchen“ zeigt deine ganze Sammlung, je Druck und Ausführung (Foil) ein Eintrag. Filter:
     Text (Name, Typ, Regeltext), Tags, Set, Kartentyp, Seltenheit, Farben, Foil, Sprache, im Deck,
     Manawert, Preis, Anzahl. Sortierungen: Name, Preis, Gesamtwert, Anzahl, zuletzt geändert,
     Manawert, Farbe, Kartentyp, Seltenheit, Erscheinungsdatum, Set und Nummer, EDHREC-Rang,
@@ -93,7 +93,7 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
 12. Alle Karten eines Tags: In der Tag-Ansicht beim Tag „Alle Karten“ (Kopf der aufgeklappten Karten)
     oder beim Überfahren in der Tag-Liste „↗ alle“ anklicken. Es erscheinen alle Karten mit diesem Tag
     oder einem Kind-Tag (nicht nur die im Deck), mit „Im Deck“, Besitz und dem günstigsten
-    Cardmarket-Trend aller Drucke. Filter und Sortierungen wie bei „Meine Sammlung“, dazu „nur in
+    Cardmarket-Trend aller Drucke. Filter und Sortierungen wie bei „Sammlung durchsuchen“, dazu „nur in
     Sammlung“/„nicht in Sammlung“ und „nur direkt getaggt“; die Farben sind mit der Farbidentität des
     Decks vorbelegt. Darüber eine Auswertung nach Kartentyp und Manawert, ein Klick filtert darauf.
     Auch die Tags im Kartendialog führen hierher. Der Reiter „Tag: …“ bringt einen zurück. Beim ersten

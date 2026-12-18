@@ -1,9 +1,9 @@
 """Quellen, Spaltennamen und Ablage der Sammlung."""
 
-from pathlib import Path
+from .. import env
 
 # Ablageordner im Projekt (in .gitignore): hier wird der neueste CSV-Export gesucht
-DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+DATA_DIR = env.data_dir()
 
 # Moxfield-Export (Collection -> Export als CSV)
 MOXFIELD_COUNT = "Count"

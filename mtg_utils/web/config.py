@@ -1,6 +1,6 @@
 """Grenzen, Standardwerte und Texte der Web-Oberfläche."""
 
-from pathlib import Path
+from .. import env
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
@@ -13,7 +13,7 @@ MAX_CARDS = 500
 LIST_IGNORED_PREFIXES = ("//", "#")
 
 # Ablage der gespeicherten Decks und der Blacklist (Ordner `data/` ist in .gitignore)
-DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "web"
+DATA_DIR = env.data_dir() / "web"
 MAX_NAME_LENGTH = 100
 MAX_PATTERNS = 500
 MAX_PATTERN_LENGTH = 100
@@ -32,9 +32,6 @@ DEFAULT_CATEGORIES = (
     {"name": "Recursion", "tags": ["recursion"], "type": "", "min": 3, "max": 5},
     {"name": "Tutoren", "tags": ["tutor"], "type": "", "min": None, "max": None},
 )
-CARD_CACHE_FILE = "web_cards.json"  # in .cache/, 24 Stunden gültig
-PRINT_CACHE_FILE = "web_prints.json"  # in .cache/: Drucke der Sammlung, 7 Tage gültig
-ORACLE_CACHE_FILE = "web_oracles.json"  # in .cache/: Karten der Tag-Ansicht nach oracle_id, 7 Tage gültig
 MAX_CATEGORIES = 30
 MAX_CATEGORY_NAME = 60
 MAX_CATEGORY_TAGS = 30
@@ -43,4 +40,3 @@ MAX_TARGET = 200
 EDHREC_DIR = "edhrec"  # im Datenordner: Rohdaten je Commander, werden nie automatisch gelöscht
 PRECONS_DIR = "precons"  # im Datenordner: Kartennamen je Precon, ändern sich nicht
 CARDMARKET_PRODUCT_URL = "https://www.cardmarket.com/en/Magic/Products?idProduct={id}"
-SETS_DIR = "sets"  # in .cache/: Drucke je Set, 24 Stunden gültig

@@ -2,6 +2,10 @@
 
 import json
 import mimetypes
+import sys
+import time
+import traceback
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -19,7 +23,10 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         pass
 
+    _status = 0
+
     def _send(self, status: int, body: bytes, content_type: str) -> None:
+        self._status = status
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -64,14 +71,30 @@ class _Handler(BaseHTTPRequestHandler):
             return ...
 
     def _dispatch(self) -> None:
+        started = time.monotonic()
         route = unquote(urlsplit(self.path).path)
-        if route.startswith("/api/"):
+        try:
+            self._route(route)
+        finally:
+            # nur Methode und Pfad, nie Abfrage oder Inhalt
+            millis = (time.monotonic() - started) * 1000
+            print(
+                f"{datetime.now().astimezone():%Y-%m-%dT%H:%M:%S%z} {self.command} {route} "
+                f"{self._status} {millis:.0f}ms",
+                file=sys.stderr, flush=True,
+            )
+
+    def _route(self, route: str) -> None:
+        if route == "/healthz" and self.command == "GET":
+            self._json(200, {"status": "ok"})
+        elif route.startswith("/api/"):
             body = self._body()
             if body is ...:
                 return
             try:
                 status, data = self.server.app.handle(self.command, self.path, body)
             except Exception:  # noqa: BLE001
+                traceback.print_exc()
                 status, data = 500, {"error": "Interner Fehler."}
             self._json(status, data)
         elif self.command != "GET":

@@ -9,7 +9,8 @@ const state = {
   kind: "direct", search: "",
   open: [],             // Schlüssel "direct:removal"
   view: "images", mode: "separate", sort: "name",
-  source: "deck",       // "deck", "overview" (Zusammensetzung) oder "collection" (Sammlung ohne Deck)
+  source: "deck",       // "deck", "collection" (Sammlung ohne Deck), "cards", "overview", "edhrec", "treatments", "tag"
+  scope: "deck",       // zuletzt gewählter Bereich des Tabs „Tags“: "deck" oder "collection"
   openCats: new Set(),  // aufgeklappte Kategorien der Übersicht
   coll: null,           // Antwort für "collection", wird beim ersten Öffnen geladen
   edhrec: null,         // Antwort für "edhrec" (Commander des Decks), wird beim ersten Öffnen geladen
@@ -27,6 +28,8 @@ const state = {
 const moxfieldUrl = (card) => "https://moxfield.com/collection?q=" + encodeURIComponent(card.name.split(" // ")[0]);
 const moxfieldLink = (card, { text = "Moxfield", ...props } = {}) => h("a", { href: moxfieldUrl(card), target: "_blank", rel: "noopener",
   title: "In meiner Moxfield-Collection suchen", onclick: (e) => e.stopPropagation(), ...props }, text);
+// Die Tags-Ansicht hat zwei Bereiche (state.source "deck" oder "collection"), aber nur einen Tab
+const tabOf = (source) => (source === "collection" ? "deck" : source);
 const data = () => (state.source === "collection" ? state.coll : state.source === "edhrec" ? state.edhrec?.data
   : state.source === "treatments" ? state.trData : ["cards", "tag"].includes(state.source) ? mcData() : state.deck?.data);
 
@@ -228,12 +231,15 @@ async function fetchCollection() {
 function render() {
   $("#edhrec").hidden = $("#treatments").hidden = $("#mycards").hidden = true;
   $("#app").hidden = $("#sourcebar").hidden = !state.deck?.data;
+  if (state.source === "deck" || state.source === "collection") state.scope = state.source;
+  $("#scope-label").hidden = !["deck", "collection"].includes(state.source);
+  $("#scope").value = state.scope;
   $("#tag-tab").hidden = !state.tagSlug;
   $("#tag-tab").textContent = `Tag: ${state.tagLabel || state.tagSlug}`;
   if (!state.deck?.data) { hideLoading(); return; }
   if (state.source === "collection" && !state.coll) {
     $("#app").hidden = true;  // sonst stünde die alte Ansicht neben der Ladeanzeige
-    for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === state.source);
+    for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === tabOf(state.source));
     $("#colors-label").hidden = false;
     if (!state.collLoading) fetchCollection(); else $("#loading").hidden = false;
     return;
@@ -244,7 +250,7 @@ function render() {
   if (state.source === "treatments") { renderTreatmentsTab(); return; }
   const d = data();
   state.open = state.open.filter(tagByKey);
-  for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === state.source);
+  for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === tabOf(state.source));
   $("#colors-label").hidden = state.source !== "collection";
   $("#colors-only").checked = state.collRestricted;
   if (!$("#status").style.color) {
@@ -1070,13 +1076,17 @@ async function init() {
   $("#cat-save").onclick = saveCategories;
   $("#cat-reset").onclick = () => putCategories(null);
   for (const b of document.querySelectorAll("#source-seg button")) b.onclick = () => {
-    state.source = b.dataset.source; state.search = ""; $("#tag-search").value = "";
+    state.source = b.dataset.source === "deck" ? state.scope : b.dataset.source; state.search = ""; $("#tag-search").value = "";
     $("#status").style.color = ""; status(""); writeHash(); render();
   };
   $("#collection-file").onchange = async (e) => {
     const file = e.target.files[0];
     e.target.value = "";
     if (file) await uploadCollection(file);
+  };
+  $("#scope").onchange = (e) => {
+    state.source = e.target.value; state.search = ""; $("#tag-search").value = "";
+    $("#status").style.color = ""; status(""); writeHash(); render();
   };
   $("#colors-only").onchange = (e) => { state.collRestricted = e.target.checked; state.coll = null; render(); };
   $("#export-all").onclick = () => exportCards(state.source === "collection" ? "Sammlung ohne Deck" : state.deck.name, allItems());

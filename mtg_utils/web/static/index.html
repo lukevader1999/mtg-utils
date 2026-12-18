@@ -32,12 +32,13 @@
 
 <nav id="sourcebar" hidden>
   <div class="seg" id="source-seg">
-    <button type="button" data-source="deck" title="Die Karten des Decks nach Tags">Deck</button><button type="button" data-source="cards" title="Deine ganze Sammlung filtern und sortieren">Meine Sammlung</button><button type="button" data-source="collection" title="Karten aus deiner Sammlung, die noch nicht im Deck sind">Sammlung ohne Deck</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Übersicht</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button><button type="button" data-source="tag" id="tag-tab" hidden title="Alle Karten des zuletzt gewählten Tags">Tag</button>
+    <button type="button" data-source="deck" title="Karten nach Tags: die des Decks oder Kandidaten aus deiner Sammlung">Tags</button><button type="button" data-source="cards" title="Deine ganze Sammlung filtern und sortieren">Sammlung durchsuchen</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Deck-Analyse</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC-Tipps</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button><button type="button" data-source="tag" id="tag-tab" hidden title="Alle Karten des zuletzt gewählten Tags">Tag</button>
   </div>
   <div id="card-search-box">
     <input id="card-search" type="search" placeholder="Karte suchen, Tags ansehen …" autocomplete="off" aria-label="Karte suchen">
     <ul id="card-results" hidden></ul>
   </div>
+  <label id="scope-label" class="muted" hidden>Zeigen <select id="scope"><option value="deck">im Deck</option><option value="collection">in Sammlung, nicht im Deck</option></select></label>
   <label id="colors-label" class="muted" hidden><input id="colors-only" type="checkbox" checked> nur Farbidentität des Decks</label>
 </nav>
 
@@ -105,7 +106,7 @@
     <div id="ed-groups"></div>
   </section>
   <section id="mycards" hidden>
-    <div class="ov-head"><h2 id="mc-title">Meine Sammlung</h2><a id="mc-scryfall" target="_blank" rel="noopener" hidden>Bei Scryfall</a><span id="mc-info" class="muted"></span></div>
+    <div class="ov-head"><h2 id="mc-title">Sammlung durchsuchen</h2><a id="mc-scryfall" target="_blank" rel="noopener" hidden>Bei Scryfall</a><span id="mc-info" class="muted"></span></div>
     <div class="toolbar">
       <input id="mc-text" type="search" placeholder="Name, Typ oder Regeltext" aria-label="Textsuche" autocomplete="off">
       <input id="mc-tags" list="mc-tag-list" placeholder="Tags, mit Komma = UND" aria-label="Tags" autocomplete="off">

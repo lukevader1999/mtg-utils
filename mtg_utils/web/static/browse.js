@@ -200,7 +200,7 @@ function mcDetail(card) {
 
 function renderMine() {
   const mode = mcMode(), tag = mode === "tag", v = mcView(), d = mcData();
-  for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === state.source);
+  for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === tabOf(state.source));
   $("#colors-label").hidden = true;
   $("#app").hidden = false;
   $("#app").classList.add("overview");
@@ -208,7 +208,7 @@ function renderMine() {
   $("#mycards").hidden = false;
   for (const el of document.querySelectorAll("#mycards [data-only]")) el.hidden = el.dataset.only !== mode;
   if (!$("#status").style.color) status("");
-  $("#mc-title").textContent = tag ? `Tag: ${state.tagLabel || state.tagSlug}` : "Meine Sammlung";
+  $("#mc-title").textContent = tag ? `Tag: ${state.tagLabel || state.tagSlug}` : "Sammlung durchsuchen";
   $("#mc-scryfall").hidden = !tag;
   if (tag) $("#mc-scryfall").href = `https://scryfall.com/search?order=edhrec&q=otag%3A${encodeURIComponent(state.tagSlug)}`;
   if ($("#mc-sort").dataset.mode !== mode) {
@@ -274,7 +274,7 @@ function mcResult() {
     $("#mc-summary").textContent = `${found.length} Drucke · ${copies} Karten · Wert ${eur(value)}`;
   }
   $("#mc-stats").replaceChildren(...mcStats(found));
-  $("#mc-export").onclick = () => exportCards(tag ? `Tag ${state.tagLabel}` : "Meine Sammlung", found.map((c) => ({ id: c.id })));
+  $("#mc-export").onclick = () => exportCards(tag ? `Tag ${state.tagLabel}` : "Sammlung", found.map((c) => ({ id: c.id })));
   if (!found.length) { $("#mc-result").replaceChildren(h("p", { class: "muted" }, "Keine Karten für diese Filter.")); return; }
   const mark = (c) => (inDeck.has(c.name) ? "Im Deck" : tag && c.owned > 0 ? `Besitz ×${c.owned}` : "");
   const items = found.slice(0, v.limit).map((c) => ({ id: c.id, direct: true, badge: mcBadge(c), inDeck: inDeck.has(c.name), mark: mark(c) }));
