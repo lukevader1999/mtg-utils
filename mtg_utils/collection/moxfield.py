@@ -4,9 +4,10 @@ import csv
 import io
 
 from ..errors import MtgUtilsError
-from ..markdown import BOM
 from . import config
 from .models import Collection, CollectionRow
+
+BOM = "\ufeff"
 
 
 def parse_prints(text: str, include_proxies: bool = False) -> dict[tuple[str, str], int]:

@@ -1,1 +1,1 @@
-"""Cardmarket-Preise in Markdown-Notizen eintragen."""
+"""Cardmarket-Katalog und Price Guide."""

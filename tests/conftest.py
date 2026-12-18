@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pytest
 
-from mtg_utils.prices import pricing, table
 from mtg_utils.prices.catalog import parse_catalog, parse_price_guide
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -21,13 +20,3 @@ def catalog():
 @pytest.fixture
 def guide():
     return parse_price_guide(_json("price_guide.json"))
-
-
-@pytest.fixture
-def transform(catalog, guide):
-    def run(text: str):
-        return table.transform(
-            text, lambda name: pricing.lookup(name, catalog, guide), guide.created
-        )
-
-    return run

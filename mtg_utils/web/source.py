@@ -1,4 +1,4 @@
-"""Sammlung für die Web-App: der neueste Moxfield-Export im Datenordner (wie bei `missing`)."""
+"""Sammlung für die Web-App: der neueste Moxfield-Export im Datenordner."""
 
 import threading
 import time

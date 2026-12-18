@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mtg-utils"
 version = "0.2.0"
-description = "Werkzeuge rund um Magic: The Gathering für Markdown-Notizen"
+description = "Werkzeuge rund um Magic: The Gathering (Web-Oberfläche)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
@@ -21,10 +21,8 @@ packages = [
     "mtg_utils",
     "mtg_utils.collection",
     "mtg_utils.deck",
-    "mtg_utils.missing",
     "mtg_utils.prices",
     "mtg_utils.tags",
-    "mtg_utils.wants",
     "mtg_utils.web",
 ]
 

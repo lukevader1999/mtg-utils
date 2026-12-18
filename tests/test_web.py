@@ -565,3 +565,19 @@ def test_app_edhrec_errors(index, store, tmp_path):
 ])
 def test_type_group(line, group):
     assert api.type_group(line) == group
+
+
+def test_app_edhrec_prices(index, store, tmp_path):
+    from mtg_utils.prices.catalog import parse_catalog, parse_price_guide
+
+    app = edhrec_app(index, store, tmp_path)
+    catalog = parse_catalog({"createdAt": "2026-12-05T00:53:03+0100", "products": [
+        {"idProduct": 1, "name": "Wrath"}, {"idProduct": 2, "name": "Wrath"}]})
+    guide = parse_price_guide({"createdAt": "2026-12-05T00:53:03+0100", "priceGuides": [
+        {"idProduct": 1, "low": 1.0, "trend": 2.5}, {"idProduct": 2, "low": 1.0, "trend": 1.5}]})
+    app.catalog, app.prices = lambda refresh: catalog, lambda refresh: guide
+    deck_id = app.handle("POST", "/api/decks", {"text": "1 Wrath"})[1]["id"]
+    app.handle("PUT", f"/api/decks/{deck_id}", {"commander": "Saruman, the White Hand"})
+    cards = {c["name"]: c for c in app.handle("GET", f"/api/decks/{deck_id}/edhrec")[1]["data"]["cards"]}
+    assert cards["Wrath"]["price"] == 1.5  # günstigster Trend aller Drucke
+    assert cards["Pyroclasm"]["price"] is None

@@ -13,6 +13,8 @@ from ..deck import config as deck_config
 from ..deck.count import count_tags
 from ..errors import MtgUtilsError
 from ..names import match_key
+from ..prices import pricing
+from ..prices.catalog import Catalog
 from ..prices.models import PriceGuide
 from ..sets import Print, SetInfo
 from ..tags.index import TagIndex
@@ -172,8 +174,12 @@ def type_group(type_line: str) -> str:
 def build_edhrec(
     page: edhrec.Page, deck: Collection, owned: Collection | None, index: TagIndex, lookup: Fetch,
     precon: Iterable[str] = (),
+    prices: tuple[Catalog, PriceGuide] | None = None,
 ) -> dict[str, Any]:
-    """EDHREC-Karten eines Commanders im Format von `build`, mit Lift, Gruppe und Besitzstatus."""
+    """EDHREC-Karten eines Commanders im Format von `build`, mit Lift, Gruppe, Besitzstatus und Preis.
+
+    `price` ist der kleinste Cardmarket-Trend aller Drucke der Karte (`null` ohne Preis).
+    """
     wanted = Collection()
     for card in page.cards:
         wanted.add(card.name, 1)
@@ -191,12 +197,19 @@ def build_edhrec(
             in_deck=match_key(card["name"]) in deck.counts,
             owned=None if owned is None else owned.amount(card["name"]),
             in_precon=match_key(card["name"]) in in_precon,
+            price=_cheapest(card["name"], *prices) if prices else None,
         )
     return data
 
 
+def _cheapest(name: str, catalog: Catalog, guide: PriceGuide) -> float | None:
+    match = catalog.find(name)
+    found = [guide.prices[i] for i in match.product_ids if i in guide.prices] if match else []
+    return pricing.minimum(p.trend for p in found)
+
+
 def _money(value: object) -> float | None:
-    """Gültiger Preis; fehlend, null und <= 0 zählen nicht (wie bei `prices`)."""
+    """Gültiger Preis; fehlend, null und <= 0 zählen nicht (Cardmarket-Price-Guide)."""
     ok = isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
     return float(value) if ok else None  # type: ignore[arg-type]
 

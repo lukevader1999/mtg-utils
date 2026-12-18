@@ -219,8 +219,14 @@ class App:
                         precon_cards = self.precons.cards(page.precon)
                     except MtgUtilsError as error:  # die Empfehlungen bleiben nutzbar
                         precon_error = str(error)
+                prices = None
+                if self.prices and self.catalog:
+                    try:
+                        prices = (self.catalog(False), self.prices(False))
+                    except MtgUtilsError:  # ohne Preise bleiben die Empfehlungen nutzbar
+                        pass
                 data = api.build_edhrec(
-                    page, api.parse_deck(deck["text"]), owned, self.index, self.lookup, precon_cards)
+                    page, api.parse_deck(deck["text"]), owned, self.index, self.lookup, precon_cards, prices)
                 return 200, {
                     "commander": commander,
                     "slug": slug,

@@ -1,6 +1,6 @@
 # Spezifikation: `serve` – Web-Oberfläche für die Deck-Tag-Auswertung
 
-Stand: umgesetzt. Baut auf [deck.md](deck.md) und [tags.md](tags.md) auf.
+Stand: umgesetzt (Abgleich mit dem Code am 18.12.2026). Baut auf [tags.md](tags.md) auf.
 Gemeinsame Regeln stehen in [SPEC.md](../SPEC.md).
 
 ## 1. Ziel
@@ -9,8 +9,7 @@ Tag anklicken, die Karten dieses Tags klappen mit Kartenbildern auf, nochmal kli
 klappen zu. Dazu kommen eine Übersicht zum Deckbauen (Kategorien mit Ampel, Typen, Manakurve),
 die Ansicht der Sammlungskarten, die nicht im Deck sind, eine Kartensuche mit Tags, Export als
 Textliste, Links in die Moxfield-Collection und die beliebtesten Karten des Commanders bei EDHREC
-(nach Typ, mit Lift). Die Markdown-Ausgabe von `deck` bleibt
-unverändert bestehen.
+(nach Typ, mit Lift). Die Web-Oberfläche ist die einzige Benutzeroberfläche des Projekts.
 
 Die App soll lokal laufen, später auf dem Homelab und irgendwann öffentlich gehostet
 werden können. Das bestimmt die Regeln in Abschnitt 3.
@@ -27,8 +26,9 @@ werden können. Das bestimmt die Regeln in Abschnitt 3.
 ## 3. Regeln für den Betrieb
 - **Ein Nutzer, Speicher auf dem Server.** Decks und Blacklist liegen als JSON-Dateien im
   Ordner `data/web/` (`--data-dir` ändert ihn; `data/` ist in `.gitignore`): `decks/<id>.json`
-  (Name, Text, Commander, deck-eigene Blacklist, eigene Kategorien, Änderungszeit) und `blacklist.json` (Liste für alle
-  Decks; fehlt die Datei, gilt die Standardliste aus `deck/config.py`). Dadurch sind die Daten
+  (Name, Text, Commander, deck-eigene Blacklist, eigene Kategorien, Änderungszeit), `blacklist.json` (Liste für alle
+  Decks; fehlt die Datei, gilt die Standardliste aus `deck/config.py`) und `treatment_blacklist.json`
+  (ausgeblendete Treatments); dazu die dauerhaften Ordner `edhrec/` und `precons/` (siehe unten). Dadurch sind die Daten
   in jedem Browser und auf jedem Gerät gleich, das auf den Server zugreift.
 - **Kein Konto, kein Mehrbenutzerbetrieb.** Wer den Server erreicht, sieht und ändert alles.
   Für den öffentlichen Betrieb wäre getrennter Speicher je Nutzer nötig; das ist bewusst nicht
@@ -71,11 +71,15 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
 | `PUT /api/decks/<id>` | beliebig `{name, text, commander, blacklist, categories}` (`categories: null` = Standard, `commander: null` löscht); mit `text` wird neu ausgewertet (`data` in der Antwort) |
 | `DELETE /api/decks/<id>` | löscht |
 | `GET /api/decks/<id>/collection[?all=1]` | Karten der Sammlung, die nicht im Deck stehen, im Format von `data` plus `source` (Dateiname) und `restricted` |
-| `GET /api/decks/<id>/edhrec[?refresh=1]` | EDHREC-Karten des Commanders des Decks im Format von `data` (je Karte zusätzlich `group`, `lift`, `synergy`, `inclusion`, `num_decks`, `in_deck`, `owned`), plus `commander`, `slug`, `fetched`, `stale`, `error`, `decks`, `owned_known`; ohne Commander `400` |
+| `GET /api/decks/<id>/edhrec[?refresh=1]` | EDHREC-Karten des Commanders des Decks im Format von `data` (je Karte zusätzlich `group`, `lift`, `synergy`, `inclusion`, `num_decks`, `in_deck`, `owned`, `price` = kleinster Cardmarket-Trend aller Drucke, `null` ohne Preis), plus `commander`, `slug`, `fetched`, `stale`, `error`, `decks`, `owned_known`; ohne Commander `400` |
 | `GET /api/collection` | `{source, cards}`: aktuelle Sammlung (Dateiname, Anzahl Karten); ohne Sammlung `400` |
 | `PUT /api/collection` | `{text}`: Moxfield-CSV (bis 20 MB) prüfen und als `data/moxfield-<Zeitstempel>.csv` ablegen; sie ist ab dann die aktuelle Sammlung (auch bei `--collection`). Antwort wie `GET`; ungültige CSV: `400` |
+| `GET /api/collection/cards` | Alle Drucke der Sammlung mit Preis und Tags („Meine Sammlung“, siehe unten); ohne Sammlung `400` |
+| `GET /api/tags/<slug>/cards` | Alle Karten eines Tags samt Kind-Tags (siehe „Alle Karten eines Tags“); unbekannter Tag `400` |
 | `GET /api/sets[?refresh=1]` | `{sets: [{code, name, released, type, count}]}`: alle Papier-Sets (ohne digitale, Token, Memorabilia), neueste zuerst; Zwischenspeicher 24 h |
-| `GET /api/sets/<code>/treatments[?owned=1][&refresh=1]` | Alle Drucke des Sets (jede Variante einzeln) im Format von `data` (`cards`, je Karte `copies` = 1) mit `number`, `rarity`, `treatments` (Schlüssel), `finishes`, `price`, `price_foil`, `cardmarket_uri`; dazu `set {code, name, released}`, `treatments [{key, label, count}]`, `price_date`, `fetched`, `owned_known`. Mit `owned=1` hat jede Karte `owned {print, any}`: Anzahl genau dieses Drucks (Edition + Collector Number) und der Karte in irgendeinem Druck. Ungültiger Code `400`, Set ohne Karten `404` |
+| `GET /api/sets/<code>/progress[?q=<filter>]` | `{progress, now}`: Fortschritt eines laufenden Ladens der Drucke (für die Ladeanzeige) |
+| `GET /api/franchises` | `{set, franchises: [{key, name, count, query, note}]}`: SLD-Franchises mit fertigem Scryfall-Filter |
+| `GET /api/sets/<code>/treatments[?owned=1][&refresh=1][&q=<filter>]` | Alle Drucke des Sets (jede Variante einzeln) im Format von `data` (`cards`, je Karte `copies` = 1) mit `number`, `rarity`, `treatments` (Schlüssel), `finishes`, `price`, `price_foil`, `cardmarket_uri`; dazu `set {code, name, released}`, `treatments [{key, label, count}]`, `price_date`, `fetched`, `owned_known`, `query` (der verwendete Zusatzfilter). Mit `owned=1` hat jede Karte `owned {print, any}`: Anzahl genau dieses Drucks (Edition + Collector Number) und der Karte in irgendeinem Druck. Ungültiger Code `400`, Set ohne Karten `404` |
 | `GET /api/treatments/blacklist`, `PUT` | `{keys: [...]}`: in der Treatments-Tabelle ausgeblendete Treatments (Schlüssel, für alle Sets); `PUT` mit `{keys}` ersetzt die Liste; gespeichert in `treatment_blacklist.json` |
 | `GET /api/card?name=<text>` | Eine beliebige Karte nach (unscharfem) Namen bei Scryfall (`cards/named?fuzzy=`), im Kartenformat von `data` ohne `id`/`copies`, plus `direct` und `inherited` (Tags `{slug, label}`); Treffer werden zwischengespeichert; unbekannt oder mehrdeutig: `400` |
 | `GET /api/blacklist` | `{patterns, default, customized}` |
@@ -123,11 +127,9 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
       }
 
 - Die Antwort enthält **alle** Tags, auch die der Blacklist. Ausblenden ist Sache des Browsers
-  (siehe 5). Zählregeln, Oberkategorien und Sortierung wie in [deck.md](deck.md) 4 (gleicher Code
-  aus `deck/count.py`).
+  (siehe 5). Zählregeln: jede Kopie zählt; „Direkt“ sind die Tags der Karte selbst, „Oberkategorien“ die nur über Eltern-Tags erreichten (ohne die direkten der Karte); Sortierung nach Anzahl, dann Name (Code in `deck/count.py`).
 - Doppelseitige Karten: `images` = Vorderseite, `images_back` = Rückseite (sonst `null`).
-- **Sammlung ohne Deck:** Quelle ist der neueste Moxfield-Export `data/*.csv` (wie bei
-  [missing](missing.md); `serve --collection <csv>` überschreibt), neu gelesen, wenn sich die
+- **Sammlung ohne Deck:** Quelle ist der neueste Moxfield-Export `data/*.csv` (`serve --collection <csv>` überschreibt), neu gelesen, wenn sich die
   Datei ändert; Proxys zählen nicht als Besitz. Abgezogen werden alle Karten des Decks (nach
   Namen, jeder Druck). Basic Lands zählen nicht. Standardmäßig bleiben nur Karten in der
   Farbidentität des Decks (`?all=1` hebt das auf). `copies` ist die Anzahl im Besitz.
@@ -143,7 +145,9 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
   hochgeladene danach; eine mit `--collection` gesetzte Datei wird für die laufende Sitzung ersetzt.
   Geprüft wird wie beim Lesen (Spalten `Count`, `Name`, mindestens eine Karte), sonst wird nichts gespeichert.
 - **Kartenmarke (EDHREC):** Unten links steht die Kennzahl der Sortierung (Lift oder Synergie),
-  dahinter die Verbreitung; bei Sortierung nach Verbreitung nur diese.
+  dahinter die Verbreitung und der Cardmarket-Preis (Trend, falls bekannt); bei Sortierung nach
+  Verbreitung nur diese und der Preis, bei Sortierung nach Preis Preis und Verbreitung. Karten ohne Preis stehen
+  bei der Preis-Sortierung am Ende.
 - **Sortierrichtung:** Neben jeder Sortierung (Tag-Ansicht, EDHREC, Treatments) kehrt ein
   Pfeilknopf die Richtung um; eine andere Sortierung setzt auf deren Standard zurück. Karten ohne
   Preis bzw. EDHREC-Rang stehen immer am Ende.
@@ -186,7 +190,7 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   Bearbeitungsdialog („Blacklist“-Knopf) mit beiden Listen als Text und „Standard“-Knopf für
   die Liste aller Decks.
 - **Tag-Liste (links):** Umschalter „Direkt / Oberkategorien“, Suchfeld, je Zeile Name,
-  Anzahl und Anteil als Balken. Sortierung wie in der Notiz.
+  Anzahl und Anteil als Balken. Sortierung nach Anzahl, dann Name.
 - **Karten (rechts):** Klick auf einen Tag öffnet seine Karten **in der Liste darunter**
   (Akkordeon), erneuter Klick schließt. Mehrere Tags können gleichzeitig offen sein. Beim
   Aufklappen gibt es kein Neuladen.
@@ -241,7 +245,7 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   (führende Nullen egal) und braucht keine Scryfall-Abfragen. „Exportieren“ nennt jede Karte einmal (`1 Name`),
   z. B. für Cardmarket-Wants. Die Drucke eines Sets liegen 24 Stunden in `.cache/sets/`. Beim Laden zeigt ein Balken den Fortschritt (geladene von erwarteten Drucken, vergangene und geschätzte Restzeit); der Browser fragt dazu alle 0,5 s `GET /api/sets/{code}/progress[?q=…]` ab. Jedes geöffnete Treatment hat ein „×“ zum Schließen. Je Zeile blendet „⊘“ (beim Überfahren) das Treatment in der Tabelle aus (Anzeige-Blacklist für alle Sets, auf dem Server gespeichert); unter der Tabelle stellt „Ausgeblendet (n)“ es wieder her. Die Karten bleiben in „Alle Drucke“. Der Reiter braucht
   wie alle ein geladenes Deck. An Scryfall geht nur der Set-Code.
-- **Sammlung ohne Deck:** Umschalter „Deck / Sammlung ohne Deck / Übersicht / EDHREC / Treatments“ über der Ansicht. Dieselbe
+- **Sammlung ohne Deck:** Umschalter „Deck / Meine Sammlung / Sammlung ohne Deck / Übersicht / EDHREC / Treatments“ (dazu der Reiter „Tag“, sobald ein Tag mit „Alle Karten“ geöffnet wurde) über der Ansicht. Dieselbe
   Tag-Ansicht (Akkordeon, Bilder, Blacklist, UND/ODER) für die Karten, die du besitzt, aber
   nicht im Deck hast. Ein Haken „nur Farbidentität des Decks“ (Standard an) begrenzt auf spielbare
   Karten. Die Tag-Überschrift zeigt zusätzlich, wie viele Karten dieses Tags schon im Deck sind.
@@ -263,7 +267,7 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   oder Sammlung öffnet ein Klick auf einen Tag ihn in der jeweiligen Ansicht; bei fremden Karten
   verlinken die Tags auf die Scryfall-Suche. Tastatur: Pfeile, Enter, Esc.
 - **Karte → Tags:** Klick auf eine Karte öffnet denselben Dialog.
-- Link je Tag auf die Scryfall-Suche (`search_uri`, farbbegrenzt wie in `deck`).
+- Link je Tag auf die Scryfall-Suche (`search_uri`, farbbegrenzt auf die Farbidentität des Decks).
 - Zustand steht in der URL (`#deck=<id>&open=direct:removal,inherited:ramp&view=names&mode=and&source=overview`):
   Deck, geöffnete Tags, Ansicht, Kombination und Reiter. So lässt sich ein Stand weitergeben.
 - Tastaturbedienbar, Texte deutsch (wie die übrige App), Layout nutzbar auf dem Handy.
@@ -274,12 +278,15 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
       api.py      Deck-Auswertung zu JSON (ohne HTTP, ohne Netzwerk)
       store.py    Speicher: Decks und Blacklist als JSON-Dateien
       app.py      Routen: (Methode, Pfad, Inhalt) -> (Status, JSON), ohne HTTP
-      (edhrec.py liegt im Paketstamm: EDHREC-Seiten, Parser, dauerhafter Speicher;
-       sets.py: Sets und Drucke bei Scryfall mit Zwischenspeicher; treatments.py: Treatments eines Drucks)
+      browse.py   „Meine Sammlung“ und „Alle Karten eines Tags“: Drucke und Karten von Scryfall (Zwischenspeicher
+                  `web_prints.json`, `web_oracles.json`, 7 Tage), Preise, Tags
+      (im Paketstamm: edhrec.py: EDHREC-Seiten, Parser, dauerhafter Speicher; precons.py: Precon-Listen von MTGJSON;
+       sets.py: Sets und Drucke bei Scryfall mit Zwischenspeicher; treatments.py: Treatments eines Drucks;
+       franchises.py: SLD-Franchises von Hand)
       lookup.py   Kartenabfrage bei Scryfall mit Zwischenspeicher (Speicher und `.cache/`)
       source.py   Sammlung: neuester Moxfield-Export, mit Zwischenspeicher je Dateiänderung; Cardmarket-Preisliste
       server.py   HTTP-Schicht (`http.server`), Größenlimit, statische Dateien
-      static/     index.html, app.js, style.css
+      static/     index.html, app.js, browse.js (Meine Sammlung, Tag-Ansicht), style.css
 - `api.py` ruft `deck/count.py`, `tags` und `cards` auf und ändert diese nicht, außer dass
   `cards.py` zusätzlich Bild-URIs, Manakosten, Mana-Wert und EDHREC-Rang liefert (Rückseite über
   `card_faces`) und `fetch_named` (eine Karte per unscharfem Namen) bekommt. Bestehende Aufrufer
@@ -293,6 +300,8 @@ Karten-Abfrager:
 - `store.py`: Anlegen, Ändern, Löschen, Neustart, ungültige IDs (Pfade), Blacklist.
 - `app.py`: Deck-Lebenszyklus, fehlerhaftes Deck wird nicht gespeichert, Auswertungsfehler
   beim Öffnen, Blacklist-Grenzen, Routen und Methoden.
+- `tests/test_browse.py` (Sammlung und Tag-Ansicht), `tests/test_precons.py`, `tests/test_treatments.py`
+  (Sets, Treatments, Franchises, Fortschritt).
 - `tests/test_edhrec.py`: Slug, Parser (Gruppen, Dubletten, unerwartetes Format), Speicher (frisch,
   abgelaufen, Neustart, gespeicherte Daten bei Fehler oder neuem Format, beschädigte Datei);
   `test_web.py`: Commander wählen, Route, Fehler.
@@ -301,7 +310,7 @@ Karten-Abfrager:
 - `api.py` (Sammlung): Deck abziehen, Basic Lands, Farbidentität, leeres Ergebnis; `source.py`: neueste Datei, fehlende Sammlung.
 - `app.py` (Kategorien): Standard, Anpassen, Zurücksetzen, ungültige Werte; (Karte): Route,
   Zwischenspeicher, Fehler; `cards.fetch_named`; `api.card_info`.
-- `api.py`: Antwortform, Zählung gleich wie `deck`, Textliste und CSV, Farbüberschreibung,
+- `api.py`: Antwortform, Zählung (Kopien, direkt/Oberkategorien), Textliste und CSV, Farbüberschreibung,
   doppelseitige Karten, Karten ohne Bild, unbekannte und untaggte Karten, Grenzen.
 - `server.py`: echter Server auf freiem Port im Test: Deck-Roundtrip, Fehlerfälle (kaputtes
   JSON, zu groß, unbekannte Route `404`, falsche Methode `405`).
@@ -310,8 +319,8 @@ Die Oberfläche selbst wird manuell abgenommen (Windows und macOS, Chrome und Fi
 
 ## 8. Nicht im Umfang
 Automatische Commander-Erkennung, Partner-Commander, Lift in den anderen Ansichten,
-Konten und Mehrbenutzerbetrieb, Teilen per Kurzlink, Lesen der Web-Blacklist durch den Befehl `deck`, Bild-Proxy oder -Cache,
-Ersatz der Markdown-Ausgabe, Deck-Bearbeitung (Karten hinzufügen/entfernen), Rollen/Whitelist,
+Konten und Mehrbenutzerbetrieb, Teilen per Kurzlink, Bild-Proxy oder -Cache,
+Deck-Bearbeitung (Karten hinzufügen/entfernen), Rollen/Whitelist,
 Filter nach Moxfield-Bindern (der CSV-Export enthält sie nicht), Richtwerte für andere Formate als
 Commander, Rate-Limit und HTTPS im Programm selbst.
 

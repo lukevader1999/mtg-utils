@@ -4,7 +4,7 @@ Stand: Entwurf. Baut auf [web.md](web.md) auf, Gemeinsames in [SPEC.md](../SPEC.
 
 ## 1. Ziel
 `serve` läuft als Docker-Image dauerhaft auf dem Homelab hinter Traefik. Lokaler Betrieb
-(Windows/macOS, CLI-Befehle, Obsidian) bleibt (vorerst weitestgehend) unverändert.
+(Windows/macOS, `python -m mtg_utils serve`) bleibt unverändert.
 
 ## 2. Konfiguration
 Umgebungsvariablen als Standardwerte; CLI-Optionen haben Vorrang. Ohne Variablen gilt das
@@ -46,7 +46,7 @@ Manuell: `docker run` lokal, Deck anlegen, Neustart, Deck ist noch da.
 
 ## 7. Nicht im Umfang
 Compose/Traefik/Backup (liegen im Homelab-Repo), Anmeldung, HTTPS im Programm,
-mehrere Prozesse, FastAPI/SQLite/neue Oberfläche, CLI-Befehle im Container gegen den Vault.
+mehrere Prozesse, FastAPI/SQLite/neue Oberfläche.
 
 ## 8. Offene Punkte
 - RAM-Bedarf messen (`docker stats`) → Limit im Compose.

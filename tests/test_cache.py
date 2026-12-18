@@ -147,3 +147,13 @@ def test_load_with_jsonl_reader_caches_gzip_as_is(tmp_path, monkeypatch):
     )
     assert result == [{"a": 1}]
     assert (tmp_path / "t.jsonl.gz").read_bytes() == payload
+
+
+@pytest.mark.parametrize("content", [b"kein json", b'{"products": 1}'])
+def test_invalid_catalog_download_is_not_cached(tmp_path, monkeypatch, content):
+    from mtg_utils.prices.catalog import parse_catalog
+
+    monkeypatch.setattr(cache, "_download", lambda url, t: t.write_bytes(content))
+    with pytest.raises(MtgUtilsError):
+        cache.load("u", "c.json", parse_catalog, cache_dir=tmp_path)
+    assert os.listdir(tmp_path) == []

@@ -1,12 +1,11 @@
 # Spezifikation: `tags` – Funktions-Tags laden und indizieren
 
-Stand: umgesetzt, Grundlage des Unterbefehls [`deck`](deck.md). Einen eigenen Unterbefehl gibt es nicht.
+Stand: umgesetzt, Grundlage der Tag-Auswertung in [`serve`](web.md). Einen eigenen Unterbefehl gibt es nicht.
 Gemeinsame Regeln stehen in [SPEC.md](../SPEC.md).
 
 ## 1. Ziel
 Zwei Bausteine: (1) die Scryfall-Bulk-Datei der Oracle-Tags holen und cachen,
-(2) daraus einen Index `oracle_id -> {Tags}` bauen. Rollen, Whitelists und
-Notizausgabe gehören nicht dazu.
+(2) daraus einen Index `oracle_id -> {Tags}` bauen. Rollen und Whitelists gehören nicht dazu.
 
 ## 2. Datenquelle
 - Verzeichnis: `GET https://api.scryfall.com/bulk-data` (JSON, `data` ist eine Liste).
@@ -26,7 +25,7 @@ Notizausgabe gehören nicht dazu.
   Datei stehen, werden ignoriert. Slugs sind nicht stabil, intern gilt die `id`.
 
 ## 3. Cache (`mtg_utils/cache.py`)
-Gemeinsam mit `prices` (Utilities importieren nur Gemeinsames).
+Gemeinsam mit den Preisdaten.
 - Ordner `.cache/` im Projekt, 24 Stunden gültig (Änderungszeit der Datei).
 - `refresh=True` ignoriert den Cache.
 - Die URL darf eine Funktion sein, die nur bei einem echten Download aufgerufen wird.
@@ -52,6 +51,9 @@ Gemeinsam mit `prices` (Utilities importieren nur Gemeinsames).
   terminieren). Unbekannte `oracle_id`: leere Menge.
 - `tag_by_slug(slug) -> Tag | None`, auch über `aliases`. Exakter Treffer; der Slug
   hat bei Kollision Vorrang vor einem Alias.
+- `oracle_ids(slug) -> dict[str, bool]`: alle Karten mit dem Tag oder einem Nachfahren
+  (über `parent_ids` umgekehrt, Zyklen terminieren); Wert = direkt am Tag selbst getaggt.
+  Unbekannter Slug: leeres Ergebnis. Genutzt von der Tag-Ansicht in `serve`.
 - `Tag`: frozen dataclass mit `id`, `slug`, `label`.
 
 ## 5. Module
@@ -70,5 +72,5 @@ Feld, unerwartete Antwort), Index (Umkehrung, Vorfahren, Zyklus, unbekannte ID,
 Alias, Nicht-Oracle, Fehlerfälle).
 
 ## 7. Nicht im Umfang
-Kommando `deck`, Rollen/Whitelist, Nachfahren-Abfrage, Decklist-Parser, Kartenabfrage
-bei Scryfall, Notizausgabe, Stand-Datum, eigene Kategorien, Art-Tags.
+Rollen/Whitelist, Decklist-Parser, Kartenabfrage
+bei Scryfall, Stand-Datum, eigene Kategorien, Art-Tags.

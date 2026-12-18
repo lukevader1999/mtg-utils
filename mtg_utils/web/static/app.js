@@ -342,11 +342,13 @@ function renderEdhrecTab() {
 
 // Kartenmarke: die Kennzahl, nach der sortiert ist, dahinter die Verbreitung
 function edBadge(c) {
-  if (state.edSort === "inclusion") return `Verbreitung ${percent(c.inclusion)}`;
+  const price = c.price != null ? ` · ${eur(c.price)}` : "";
+  if (state.edSort === "price") return `${c.price != null ? eur(c.price) : "kein Preis"} · ${percent(c.inclusion)}`;
+  if (state.edSort === "inclusion") return `Verbreitung ${percent(c.inclusion)}${price}`;
   const value = state.edSort === "synergy"
     ? `Synergie ${c.synergy > 0 ? "+" : ""}${percent(c.synergy)}`
     : `Lift ${c.lift.toFixed(1)}`;
-  return `${value} · ${percent(c.inclusion)}`;
+  return `${value} · ${percent(c.inclusion)}${price}`;
 }
 
 function renderEdhrecGroups() {
@@ -359,7 +361,11 @@ function renderEdhrecGroups() {
   const keep = filters[state.edFilter] || filters.all;
   const shown = (c) => keep(c) && !(state.edHidePrecon && c.in_precon);
   const itemsOf = (list) => list.filter(shown)
-    .sort((a, b) => (state.edRev ? -1 : 1) * (b[state.edSort] - a[state.edSort]) || a.name.localeCompare(b.name))
+    .sort((a, b) => {
+      const x = a[state.edSort], y = b[state.edSort];
+      if (x == null || y == null) return (x == null) - (y == null) || a.name.localeCompare(b.name);  // ohne Wert ans Ende
+      return (state.edRev ? -1 : 1) * (y - x) || a.name.localeCompare(b.name);
+    })
     .map((c) => ({ id: c.id, direct: true,
       badge: edBadge(c),
       inDeck: c.in_deck,

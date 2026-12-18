@@ -12,14 +12,14 @@ einem Ausfall passiert. Die fachlichen Regeln je Utility stehen in deren Specs.
 
 | Quelle | Daten | Zugriff | Gültigkeit | Ablage | Genutzt von |
 | ------ | ----- | ------- | ---------- | ------ | ----------- |
-| Cardmarket (S3) | Produktkatalog, Preisliste | Download `productCatalog/…` | 24 h | `.cache/` | `prices`, `links`, `wants`, `serve` |
-| Scryfall Bulk `all_cards` | alle Drucke (Index nur `en`, `de`), Preise, Set-Daten | Verzeichnis `bulk-data`, dann JSONL.gz (ca. 217 MB) | 7 Tage | `.cache/` (Download), SQLite-Index | alle außer `textlist` (siehe 3.3b) |
-| Scryfall Bulk `oracle_tags` | Oracle-Tags | Verzeichnis `bulk-data`, dann JSONL.gz (ca. 6 MB) | 24 h | `.cache/` | `deck`, `serve` |
+| Cardmarket (S3) | Produktkatalog, Preisliste | Download `productCatalog/…` | 24 h | `.cache/` | `serve` |
+| Scryfall Bulk `all_cards` | alle Drucke (Index nur `en`, `de`), Preise, Set-Daten | Verzeichnis `bulk-data`, dann JSONL.gz (ca. 217 MB) | 7 Tage | `.cache/` (Download), SQLite-Index | `serve` (siehe 3.3b) |
+| Scryfall Bulk `oracle_tags` | Oracle-Tags | Verzeichnis `bulk-data`, dann JSONL.gz (ca. 6 MB) | 24 h | `.cache/` | `serve` |
 | Scryfall Bildserver | Kartenbilder (`small`, `normal`) | URLs aus `image_uris`, Abruf durch den Browser | Browser-Cache | keine lokale Kopie | `serve` (siehe 3.3c) |
 | Scryfall API | nur noch Ausnahmen (siehe 3.2) | REST, JSON | je Fall | `.cache/` | `serve` |
 | EDHREC | Empfehlungen je Commander | inoffizielle JSON-Seiten | 7 Tage, dann Neuladen mit Rückfall | `data/…/edhrec/` | `serve` |
 | MTGJSON | Precon-Listen | `DeckList.json`, `decks/<datei>.json` | unbegrenzt | `data/…/precons/` | `serve` |
-| Moxfield-CSV | eigene Sammlung, Decks | Datei im Datenordner (Export von Hand) | bis zum nächsten Export | `data/` | `missing`, `deck`, `textlist`, `serve` |
+| Moxfield-CSV | eigene Sammlung, Decks | Datei im Datenordner (Export von Hand) | bis zum nächsten Export | `data/` | `serve` |
 | Eigene Pflege | SLD-Franchises, Blacklists | Code bzw. JSON im Datenordner | — | `franchises.py`, `data/web/` | `serve` |
 
 ## 3. Externe Quellen
@@ -31,7 +31,6 @@ einem Ausfall passiert. Die fachlichen Regeln je Utility stehen in deren Specs.
   Der Katalog ordnet Namen Produkt-IDs zu, die Preisliste ordnet IDs Preisen zu (low, Trend, …).
 - Produktseiten werden nur verlinkt, nicht abgerufen:
   `https://www.cardmarket.com/en/Magic/Products/Search?searchString={name}`.
-- Der Katalog dient auch als Namensprüfung für `links` (siehe [links.md](links.md)).
 
 ### 3.2 Scryfall API
 **Soll-Zustand:** Karten-, Druck- und Set-Daten kommen aus dem Bulk `all_cards` (3.3b). Die API
@@ -43,7 +42,7 @@ bleibt nur für das, was offline nicht abbildbar ist: freie Scryfall-Filter im T
 | -------- | ----- | -------------- |
 | `POST /cards/collection` | Karten nach Name oder Id | 75 je Anfrage, 0,5 s Pause (`scryfall.py`) |
 | `GET /cards/named?fuzzy=` | eine Karte per unscharfem Namen | — |
-| `GET /cards/search` | Suche (`missing`, Set-Drucke, Treatments, Franchise-Filter) | 0,1 s Pause zwischen Seiten |
+| `GET /cards/search` | Suche (Set-Drucke, Treatments, Franchise-Filter) | 0,1 s Pause zwischen Seiten |
 | `GET /sets` | Setliste | — |
 | `GET /bulk-data` | Verzeichnis der Bulk-Dateien (siehe 3.3) | — |
 
@@ -182,8 +181,8 @@ Aufbau, Auflösung der Download-URL und Index stehen in [tags.md](tags.md). Hier
   prüfen, Umstellung je Utility schrittweise planen (Reihenfolge, Tests je Schritt).
 - Karten ohne englische und deutsche Zeile (z. B. nur japanisch gedruckt) fehlen im Index: prüfen,
   ob eine Sammlungskarte betroffen ist, sonst Rückfall auf die API oder weitere Sprache aufnehmen.
-- Sollen deutsche Kartennamen aus `printed_name` in `links` und in der Kartensuche gelten?
-  Heute gilt nur der exakte englische Name ([links.md](links.md)).
+- Sollen deutsche Kartennamen aus `printed_name` in der Kartensuche gelten?
+  Heute gilt nur der englische Name.
 - Setdaten (`/sets`) aus den Karten ableiten reicht nicht für Sets ohne Karten in der Datei;
   prüfen, ob das vorkommt.
 - Moxfield-Import: Dateiauswahl bei mehreren CSVs eindeutig festlegen (heute: neueste).

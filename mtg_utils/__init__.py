@@ -1,1 +1,1 @@
-"""Werkzeuge rund um Magic: The Gathering für Markdown-Notizen."""
+"""Werkzeuge rund um Magic: The Gathering (Web-Oberfläche)."""
