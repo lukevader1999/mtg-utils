@@ -87,7 +87,9 @@ class PrintLookup:
         fetch: Callable[[list[PrintKey]], dict[PrintKey, dict[str, Any]]] = fetch_prints,
         max_age: float = MAX_AGE_SECONDS,
         refresh: bool = False,
+        delay: float = scryfall.DELAY_SECONDS,
     ) -> None:
+        self._delay = delay
         self._path, self._fetch, self._max_age = cache_path, fetch, max_age
         self._known: dict[str, dict[str, Any]] = {}  # "set/nummer" -> {"saved", "print"}
         self._lock = threading.Lock()
@@ -121,8 +123,8 @@ class PrintLookup:
             missing = [k for k in keys if "/".join(k) not in self._known]
             try:
                 for start in range(0, len(missing), scryfall.BATCH_SIZE):
-                    if start:
-                        time.sleep(scryfall.DELAY_SECONDS)
+                    if start and self._delay:
+                        time.sleep(self._delay)
                     found = self._fetch(missing[start : start + scryfall.BATCH_SIZE])
                     now = time.time()
                     self._known.update({"/".join(k): {"saved": now, "print": p} for k, p in found.items()})

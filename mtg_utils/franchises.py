@@ -7,7 +7,9 @@ Künstlern, Flavor-Namen und Flavor-Text der Karten ermittelt (Stand Dezember 20
 zu pflegen: neue Drops oder Franchises als Eintrag in `FRANCHISES` ergänzen.
 """
 
+import re
 from dataclasses import dataclass
+from typing import Any
 
 SET_CODE = "sld"
 
@@ -42,3 +44,22 @@ FRANCHISES = (
 
 def find(key: str) -> Franchise | None:
     return next((f for f in FRANCHISES if f.key == key), None)
+
+
+# Filter lokal auswerten (statt bei Scryfall): nur Nummernbereiche, wie `Franchise.query` sie erzeugt
+_TERM = r"(?:\(cn>=(\d+) cn<=(\d+)\)|cn:(\d+))"
+_QUERY = re.compile(rf"{_TERM}(?: OR {_TERM})*", re.IGNORECASE)
+_PARTS = re.compile(_TERM, re.IGNORECASE)
+
+
+def collector_ranges(extra: str) -> list[tuple[int, int]] | None:
+    """Bereiche aus einem Franchise-Filter (`(cn>=1 cn<=5) OR cn:7`); `None`, wenn er mehr enthält."""
+    text = " ".join(extra.split())
+    if not _QUERY.fullmatch(text):
+        return None
+    return [(int(low or single), int(high or single)) for low, high, single in _PARTS.findall(text)]
+
+
+def in_ranges(card: dict[str, Any], ranges: list[tuple[int, int]]) -> bool:
+    number = str(card.get("collector_number", ""))
+    return number.isdigit() and any(low <= int(number) <= high for low, high in ranges)

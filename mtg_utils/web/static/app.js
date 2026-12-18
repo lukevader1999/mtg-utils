@@ -8,8 +8,11 @@ const state = {
   editing: false,       // Ladefeld bearbeitet das aktuelle Deck (sonst: neues)
   kind: "direct", search: "",
   open: [],             // Schlüssel "direct:removal"
-  view: "images", mode: "separate", sort: "name",
-  source: "deck",       // "deck", "overview" (Zusammensetzung) oder "collection" (Sammlung ohne Deck)
+  view: "images", sort: "name",
+  source: "deck",       // "deck", "collection" (Sammlung ohne Deck), "cards", "overview", "edhrec", "treatments", "tag"
+  scope: "deck",       // zuletzt gewählter Bereich des Tabs „Tags“: "deck", "collection" oder "alltag"
+  allData: null, allRes: {}, allLoading: new Set(), allErr: {}, // „Alle Karten des Tags“: je geöffnetem Tag nachgeladen
+  browse: "cards",     // zuletzt gewählte Quelle des Tabs „Sammlung durchsuchen“: "cards" oder "tag"
   openCats: new Set(),  // aufgeklappte Kategorien der Übersicht
   coll: null,           // Antwort für "collection", wird beim ersten Öffnen geladen
   edhrec: null,         // Antwort für "edhrec" (Commander des Decks), wird beim ersten Öffnen geladen
@@ -20,6 +23,7 @@ const state = {
   trSel: [], trData: null, trSets: null, trError: "", trLoading: false,
   trHidden: [], trFinish: "default", trSort: "price", trFilter: "all", trRarity: "all",
   collRestricted: true, // nur Karten in der Farbidentität des Decks
+  allRestricted: true,  // „Alle Karten des Tags“: nur Karten in der Farbidentität des Commanders (des Decks)
   tagSlug: "", tagLabel: "", // Tag-Ansicht: alle Karten mit diesem Tag
   sortRev: false, edRev: false, trRev: false, // Sortierrichtung gegenüber dem Standard umgekehrt
 };
@@ -27,7 +31,18 @@ const state = {
 const moxfieldUrl = (card) => "https://moxfield.com/collection?q=" + encodeURIComponent(card.name.split(" // ")[0]);
 const moxfieldLink = (card, { text = "Moxfield", ...props } = {}) => h("a", { href: moxfieldUrl(card), target: "_blank", rel: "noopener",
   title: "In meiner Moxfield-Collection suchen", onclick: (e) => e.stopPropagation(), ...props }, text);
-const data = () => (state.source === "collection" ? state.coll : state.source === "edhrec" ? state.edhrec?.data
+// Zwei Tabs haben je zwei Ansichten: Tags ("deck"/"collection"/"alltag") und Sammlung durchsuchen ("cards"/"tag")
+const tabOf = (source) => (["collection", "alltag"].includes(source) ? "deck" : source === "tag" ? "cards" : source);
+function renderTagHint() {
+  $("#app").hidden = true; $("#colors-label").hidden = true; hideLoading();
+  for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === tabOf(state.source));
+  const tags = [...new Map(state.deck.data.tags.map((t) => [t.slug, t])).values()].sort((a, b) => a.label.localeCompare(b.label));
+  $("#tag-hint-list").replaceChildren(...tags.map((t) => h("button", { class: "chip", type: "button",
+    onclick: () => openTag(t.slug, t.label) }, t.label)));
+  $("#tag-hint").hidden = false;
+  if (!$("#status").style.color) status("");
+}
+const data = () => (state.source === "alltag" ? allData() : state.source === "collection" ? state.coll : state.source === "edhrec" ? state.edhrec?.data
   : state.source === "treatments" ? state.trData : ["cards", "tag"].includes(state.source) ? mcData() : state.deck?.data);
 
 async function call(method, url, body) {
@@ -170,7 +185,6 @@ function writeHash() {
   if (state.deck) p.set("deck", state.deck.id);
   if (state.open.length) p.set("open", state.open.join(","));
   if (state.view !== "images") p.set("view", state.view);
-  if (state.mode !== "separate") p.set("mode", state.mode);
   if (state.source !== "deck") p.set("source", state.source);
   if (state.source === "treatments" && state.trSet) p.set("set", state.trSet);
   if (state.source === "treatments" && state.trSet && state.trQuery) p.set("q", state.trQuery);
@@ -182,8 +196,7 @@ function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   state.open = (p.get("open") || "").split(",").filter(Boolean);
   state.view = p.get("view") === "names" ? "names" : "images";
-  state.mode = ["and", "or"].includes(p.get("mode")) ? p.get("mode") : "separate";
-  state.source = ["cards", "collection", "overview", "edhrec", "treatments", "tag"].includes(p.get("source")) ? p.get("source") : "deck";
+  state.source = ["cards", "collection", "alltag", "overview", "edhrec", "treatments", "tag"].includes(p.get("source")) ? p.get("source") : "deck";
   if (p.get("tag")) state.tagSlug = state.tagLabel = p.get("tag");
   if (state.source === "tag" && !state.tagSlug) state.source = "deck";
   if (p.get("set")) state.trSet = p.get("set").toLowerCase();
@@ -228,12 +241,18 @@ async function fetchCollection() {
 function render() {
   $("#edhrec").hidden = $("#treatments").hidden = $("#mycards").hidden = true;
   $("#app").hidden = $("#sourcebar").hidden = !state.deck?.data;
-  $("#tag-tab").hidden = !state.tagSlug;
-  $("#tag-tab").textContent = `Tag: ${state.tagLabel || state.tagSlug}`;
+  if (["deck", "collection", "alltag"].includes(state.source)) state.scope = state.source;
+  if (["cards", "tag"].includes(state.source)) state.browse = state.source;
+  const inTags = ["deck", "collection", "alltag"].includes(state.source), inBrowse = ["cards", "tag"].includes(state.source);
+  $("#scope-bar").hidden = !state.deck?.data || !(inTags || inBrowse);
+  $("#scope-seg").hidden = !inTags; $("#mcsource-seg").hidden = !inBrowse;
+  for (const b of document.querySelectorAll("#scope-bar .seg button")) b.setAttribute("aria-pressed", b.dataset.scope === state.source);
+  $("#tag-hint").hidden = true;
   if (!state.deck?.data) { hideLoading(); return; }
+  if (state.source === "tag" && !state.tagSlug) { renderTagHint(); return; }
   if (state.source === "collection" && !state.coll) {
     $("#app").hidden = true;  // sonst stünde die alte Ansicht neben der Ladeanzeige
-    for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === state.source);
+    for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === tabOf(state.source));
     $("#colors-label").hidden = false;
     if (!state.collLoading) fetchCollection(); else $("#loading").hidden = false;
     return;
@@ -244,20 +263,23 @@ function render() {
   if (state.source === "treatments") { renderTreatmentsTab(); return; }
   const d = data();
   state.open = state.open.filter(tagByKey);
-  for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === state.source);
-  $("#colors-label").hidden = state.source !== "collection";
-  $("#colors-only").checked = state.collRestricted;
+  for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === tabOf(state.source));
+  $("#colors-label").hidden = !["collection", "alltag"].includes(state.source);
+  $("#colors-only").checked = state.source === "alltag" ? state.allRestricted : state.collRestricted;
+  $("#colors-text").textContent = state.source === "alltag"
+    ? `nur Farbidentität des ${state.deck.commander ? "Commanders" : "Decks"} (${state.deck.data.colors || "farblos"})`
+    : "nur Farbidentität des Decks";
   if (!$("#status").style.color) {
     const unknown = d.unknown.length ? ` · nicht gefunden: ${d.unknown.join(", ")}` : "";
-    status(state.source === "collection"
+    status(state.source === "alltag"
+      ? "Alle Karten der geöffneten Tags (Scryfall-Oracle-Tags); „im Deck“ und „Sammlung“ markieren, was du schon hast."
+      : state.source === "collection"
       ? `${d.total} Karten aus ${state.coll.source}, nicht im Deck${state.collRestricted ? ` (Farbidentität ${d.colors || "farblos"})` : ""}${unknown}`
       : `${d.total} Karten, ${d.tagged} mit Tags${unknown}`);
   }
   for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-selected", b.dataset.kind === state.kind);
-  for (const b of document.querySelectorAll("#view-seg button")) b.setAttribute("aria-pressed", b.dataset.view === state.view);
-  for (const b of document.querySelectorAll("#mode-seg button")) b.setAttribute("aria-pressed", b.dataset.mode === state.mode);
   $("#sort").value = state.sort;
-  dirButton("#sort-dir", true, state.sortRev);
+  dirButton("#sort-dir", state.sort !== "price", state.sortRev);
   const overview = state.source === "overview";
   $("#app").classList.toggle("overview", overview);
   $("aside").hidden = $("#cards").hidden = overview;
@@ -723,9 +745,43 @@ function renderTags() {
   if (!list.length) $("#tag-list").replaceChildren(h("li", { class: "muted" }, "Keine Tags."));
 }
 
+// ---------- „Alle Karten des Tags“: dieselbe Ansicht, aber jeder geöffnete Tag zeigt alle seine Karten ----------
+function allData() {
+  const deck = state.deck?.data;
+  if (!deck) return null;
+  if (state.allData?.deck !== deck) {  // anderes Deck oder neu ausgewertet: nichts Altes zeigen
+    state.allData = { ...deck, deck, cards: [], tags: deck.tags.map((t) => ({ ...t, cards: [] })), unknown: [] };
+    state.allRes = {}; state.allErr = {};
+  }
+  return state.allData;
+}
+
+async function loadAllTag(slug) {
+  const all = allData();
+  if (!all || state.allRes[slug] || state.allLoading.has(slug) || state.allErr[slug]) return;  // nach einem Fehler erst beim erneuten Öffnen
+  state.allLoading.add(slug);
+  try {
+    const res = await call("GET", `/api/tags/${encodeURIComponent(slug)}/cards`);
+    if (state.allData !== all) return;  // Deck inzwischen gewechselt
+    const inDeck = new Set(all.deck.cards.map((c) => c.name));
+    const items = res.cards.map((c) => {
+      const id = all.cards.length, mine = inDeck.has(c.name);
+      all.cards.push({ ...c, id, origId: c.id, src: slug });
+      return { id, direct: c.direct, inDeck: mine, mark: mine ? "im Deck" : c.owned ? `Sammlung ×${c.owned}` : "" };
+    });
+    for (const t of all.tags) if (t.slug === slug) t.cards = items;
+    state.allRes[slug] = res;
+  } catch (e) {
+    state.allErr[slug] = e.message;
+  }
+  state.allLoading.delete(slug);
+  if (state.source === "alltag" && state.allData === all) { renderTags(); renderPanels(); }
+}
+
 function toggleTag(k) {
   const i = state.open.indexOf(k);
-  if (i >= 0) state.open.splice(i, 1); else state.open.push(k);
+  if (i >= 0) state.open.splice(i, 1);
+  else { state.open.push(k); delete state.allErr[k.slice(k.indexOf(":") + 1)]; }
   writeHash(); renderTags(); renderPanels();
 }
 
@@ -734,7 +790,10 @@ function sorted(items) {
   const rank = (c) => cards[c.id].edhrec_rank;
   const dir = state.sortRev ? -1 : 1;
   const name = (a, b) => cards[a.id].name.localeCompare(cards[b.id].name);
-  const by = state.sort === "edhrec"  // ohne Rang immer ans Ende
+  const price = (c) => cards[c.id].price;
+  const by = state.sort === "price"  // teuerste zuerst, ohne Preis immer ans Ende
+    ? (a, b) => (price(a) == null) - (price(b) == null) || -dir * (price(a) - price(b)) || name(a, b)
+    : state.sort === "edhrec"  // ohne Rang immer ans Ende
     ? (a, b) => (rank(a) == null) - (rank(b) == null) || dir * (rank(a) - rank(b)) || name(a, b)
     : state.sort === "cmc"
     ? (a, b) => dir * (cards[a.id].cmc - cards[b.id].cmc) || name(a, b)
@@ -746,20 +805,20 @@ function renderPanels() {
   const panels = $("#panels");
   $("#empty").hidden = state.open.length > 0;
   const tags = state.open.map(tagByKey);
-  if (state.mode !== "separate" && tags.length > 1) {
-    const sets = tags.map((t) => new Map(t.cards.map((c) => [c.id, c])));
-    const ids = state.mode === "and"
-      ? [...sets[0].keys()].filter((id) => sets.every((s) => s.has(id)))
-      : [...new Set(sets.flatMap((s) => [...s.keys()]))];
-    const items = ids.map((id) => ({ id, direct: sets.some((s) => s.get(id)?.direct) }));
-    const label = tags.map((t) => t.label).join(state.mode === "and" ? " ∩ " : " ∪ ");
-    panels.replaceChildren(panel(label, items, null));
-  } else {
-    panels.replaceChildren(...tags.map((t) => panel(t.label, t.cards, t)));
-  }
+  if (state.source === "alltag") for (const t of tags) loadAllTag(t.slug);
+  const fits = (c) => state.source !== "alltag" || !state.allRestricted
+    || [...(state.allData.cards[c.id].color_identity || "")].every((ch) => state.deck.data.colors.includes(ch));
+  panels.replaceChildren(...tags.map((t) => {
+    const el = panel(t.label, t.cards.filter(fits), t, false, null, "images");
+    if (state.source === "alltag" && !state.allRes[t.slug]) {
+      el.append(h("p", { class: state.allErr[t.slug] ? "err" : "muted" },
+        state.allErr[t.slug] || "Alle Karten dieses Tags werden geladen … (beim ersten Mal kann das bei großen Tags dauern)"));
+    }
+    return el;
+  }));
 }
 
-function panel(title, items, tag, keepOrder = false, onClose = null) {
+function panel(title, items, tag, keepOrder = false, onClose = null, view = state.view) {
   const copies = items.reduce((n, c) => n + data().cards[c.id].copies, 0);
   const inDeck = tag && state.source === "collection" ? state.deck.data.tags.find((t) => key(t) === key(tag)) : null;
   const el = h("details", { class: "panel", open: true },
@@ -772,7 +831,7 @@ function panel(title, items, tag, keepOrder = false, onClose = null) {
         onclick: (e) => { e.preventDefault(); e.stopPropagation(); exportCards(title, items); } }, "Exportieren"),
       (tag || onClose) && h("button", { class: "x", type: "button", "aria-label": "Schließen", title: "Schließen",
         onclick: (e) => { e.preventDefault(); onClose ? onClose() : toggleTag(key(tag)); } }, "×")),
-    state.view === "images" ? grid(items, keepOrder) : names(items, keepOrder));
+    view === "images" ? grid(items, keepOrder) : names(items, keepOrder));
   return el;
 }
 
@@ -796,9 +855,12 @@ function exportCards(title, items) {
   $("#export-text").select();
 }
 
-const allItems = () => data().cards.map((c) => ({ id: c.id, direct: true }));
-
 function indicator(c) { return c.direct ? null : "über Kind-Tag"; }
+// Preis (günstigster Cardmarket-Trend) in den Ansichten, deren Karten aus dem Deck kommen; sonst setzt die Ansicht ihre eigene Plakette
+const priceOf = (card) => (["deck", "collection", "alltag", "overview"].includes(state.source)
+  ? (card.price != null ? eur(card.price) : state.sort === "price" ? "kein Preis" : null) : null);
+// Plakette auf der Karte: Kennzeichnung der Ansicht, dahinter der Preis
+const badge = (c, card) => [c.badge || indicator(c), priceOf(card)].filter(Boolean).join(" · ") || null;
 
 function grid(items, keepOrder = false) {
   const cards = data().cards;
@@ -808,7 +870,7 @@ function grid(items, keepOrder = false) {
       onclick: () => showDetail(card), onkeydown: (e) => { if (e.key === "Enter") showDetail(card); } },
       card.images ? h("img", { src: card.images.normal, alt: card.name, loading: "lazy" }) : card.name,
       card.copies > 1 && h("span", { class: "copies" }, `×${card.copies}`),
-      (c.badge || indicator(c)) && h("span", { class: "ind" }, c.badge || indicator(c)),
+      (badge(c, card)) && h("span", { class: "ind" }, badge(c, card)),
       c.mark && h("span", { class: "stat" + (c.inDeck ? " deck" : "") }, c.mark),
       moxfieldLink(card, { class: "mox", text: "M" }));
     if (card.images) hoverPreview(el, card);
@@ -822,7 +884,7 @@ function names(items, keepOrder = false) {
     const card = cards[c.id];
     const li = h("li", { tabindex: 0, onclick: () => showDetail(card), onkeydown: (e) => { if (e.key === "Enter") showDetail(card); } },
       card.copies > 1 ? h("span", { class: "c" }, `${card.copies}× `) : null, card.name,
-      indicator(c) && h("span", { class: "c" }, ` (${indicator(c)})`), c.badge && h("span", { class: "c" }, ` · ${c.badge}`), c.mark && h("span", { class: "stat" }, c.mark), " ", moxfieldLink(card, { class: "mox-name", text: "↗ Moxfield" }));
+      indicator(c) && h("span", { class: "c" }, ` (${indicator(c)})`), c.badge && h("span", { class: "c" }, ` · ${c.badge}`), priceOf(card) && h("span", { class: "c" }, ` · ${priceOf(card)}`), c.mark && h("span", { class: "stat" }, c.mark), " ", moxfieldLink(card, { class: "mox-name", text: "↗ Moxfield" }));
     if (card.images) hoverPreview(li, card);
     return li;
   }));
@@ -844,7 +906,13 @@ function hoverPreview(el, card) {
 
 // Karte im Dialog. `ctx`: {ds, where} für Karten aus dem Deck / der Sammlung (Tags anklickbar),
 // {external: {direct, inherited}} für beliebige Karten von Scryfall (Tags verlinken dorthin).
-function showDetail(card, ctx = { ds: data(), where: ["cards", "tag", "collection", "edhrec", "treatments"].includes(state.source) ? state.source : "deck" }) {
+// „Alle Karten des Tags“: Tags der Karte stammen aus der Antwort ihres Tags (Karten dort mit eigener Nummerierung)
+const detailContext = (card) => (state.source === "alltag" && card.src
+  ? { ds: state.allRes[card.src], where: "edhrec" }
+  : { ds: data(), where: ["cards", "tag", "collection", "edhrec", "treatments"].includes(state.source) ? state.source : "deck" });
+
+function showDetail(card, ctx = detailContext(card)) {
+  if (card.src) card = { ...card, id: card.origId };
   $("#preview").hidden = true;
   const dlg = $("#detail");
   let back = false;
@@ -991,8 +1059,6 @@ async function init() {
     collection: uploadCollection,
   });
   for (const b of document.querySelectorAll(".tabs button")) b.onclick = () => { state.kind = b.dataset.kind; render(); };
-  for (const b of document.querySelectorAll("#view-seg button")) b.onclick = () => { state.view = b.dataset.view; writeHash(); render(); };
-  for (const b of document.querySelectorAll("#mode-seg button")) b.onclick = () => { state.mode = b.dataset.mode; writeHash(); render(); };
   const size = $("#size");
   size.value = localStorage.getItem("mtg-utils.size") || size.value;
   const applySize = () => document.documentElement.style.setProperty("--card-w", size.value + "px");
@@ -1070,7 +1136,7 @@ async function init() {
   $("#cat-save").onclick = saveCategories;
   $("#cat-reset").onclick = () => putCategories(null);
   for (const b of document.querySelectorAll("#source-seg button")) b.onclick = () => {
-    state.source = b.dataset.source; state.search = ""; $("#tag-search").value = "";
+    state.source = b.dataset.source === "deck" ? state.scope : b.dataset.source === "cards" ? state.browse : b.dataset.source; state.search = ""; $("#tag-search").value = "";
     $("#status").style.color = ""; status(""); writeHash(); render();
   };
   $("#collection-file").onchange = async (e) => {
@@ -1078,8 +1144,14 @@ async function init() {
     e.target.value = "";
     if (file) await uploadCollection(file);
   };
-  $("#colors-only").onchange = (e) => { state.collRestricted = e.target.checked; state.coll = null; render(); };
-  $("#export-all").onclick = () => exportCards(state.source === "collection" ? "Sammlung ohne Deck" : state.deck.name, allItems());
+  for (const b of document.querySelectorAll("#scope-bar .seg button")) b.onclick = () => {
+    state.source = b.dataset.scope; state.search = ""; $("#tag-search").value = "";
+    $("#status").style.color = ""; status(""); writeHash(); render();
+  };
+  $("#colors-only").onchange = (e) => {
+    if (state.source === "alltag") { state.allRestricted = e.target.checked; renderPanels(); return; }
+    state.collRestricted = e.target.checked; state.coll = null; render();
+  };
   $("#export-close").onclick = () => $("#export").close();
   $("#export-copy").onclick = async () => {
     const box = $("#export-text");

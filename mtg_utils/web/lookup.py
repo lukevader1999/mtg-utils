@@ -31,7 +31,9 @@ class CardLookup:
         cache_path: Path | None = None,
         max_age: float = cache.CACHE_MAX_AGE_SECONDS,
         refresh: bool = False,
+        delay: float = scryfall.DELAY_SECONDS,
     ) -> None:
+        self._delay = delay
         self._fetch = fetch
         self._path = cache_path
         self._max_age = max_age
@@ -76,8 +78,8 @@ class CardLookup:
         fetched = False
         try:
             for start in range(0, len(missing), scryfall.BATCH_SIZE):
-                if start:
-                    time.sleep(scryfall.DELAY_SECONDS)  # Scryfall-Abstand, Sperre währenddessen frei
+                if start and self._delay:
+                    time.sleep(self._delay)  # Scryfall-Abstand, Sperre währenddessen frei
                 with self._lock:  # andere Anfragen (Decks öffnen) müssen nicht auf alles warten
                     found = self._fetch(missing[start : start + scryfall.BATCH_SIZE])
                     self._known.update(found)

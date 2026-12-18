@@ -11,9 +11,10 @@ from http.client import HTTPException
 from pathlib import Path
 from typing import Any, TypeVar
 
+from . import env
 from .errors import MtgUtilsError
 
-CACHE_DIR = Path(__file__).resolve().parents[1] / ".cache"
+CACHE_DIR = env.cache_dir()
 CACHE_MAX_AGE_SECONDS = 24 * 60 * 60
 DOWNLOAD_TIMEOUT_SECONDS = 60
 USER_AGENT = "mtg-utils/0.2"

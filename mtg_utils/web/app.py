@@ -101,7 +101,9 @@ class App:
         print_lookup: browse.PrintLookup | None = None,
         oracle_lookup: browse.PrintLookup | None = None,
         catalog: Callable[[bool], Catalog] | None = None,
+        card_index: Any = None,
     ) -> None:
+        self.card_index = card_index
         self.print_lookup, self.oracle_lookup, self.catalog = print_lookup, oracle_lookup, catalog
         self.collection_rows = getattr(collection, "rows", None)
         self.edhrec, self.sets, self.prices, self.precons = edhrec, sets, prices, precons
@@ -110,8 +112,17 @@ class App:
         self.index, self.lookup, self.store, self.collection = index, lookup, store, collection
         self.named = functools.lru_cache(maxsize=256)(named)
 
+    def _prices(self) -> tuple[Catalog, PriceGuide] | None:
+        """Preislisten für den Preis je Karte; ohne sie (nicht konfiguriert, Cardmarket nicht erreichbar) bleibt `price` leer."""
+        if not (self.prices and self.catalog):
+            return None
+        try:
+            return self.catalog(False), self.prices(False)
+        except MtgUtilsError:
+            return None
+
     def _build(self, text: str) -> dict[str, Any]:
-        return api.build(text, self.index, self.lookup)
+        return api.build(text, self.index, self.lookup, prices=self._prices())
 
     @staticmethod
     def _meta(deck: dict[str, Any]) -> dict[str, Any]:
@@ -196,7 +207,7 @@ class App:
                     raise HttpError(400, "Keine Sammlung konfiguriert.")
                 name, owned = self.collection()
                 restrict = query.get("all") != ["1"]
-                result = api.build_candidates(owned, deck["text"], self.index, self.lookup, restrict)
+                result = api.build_candidates(owned, deck["text"], self.index, self.lookup, restrict, self._prices())
                 return 200, {**result, "source": name, "restricted": restrict}
             case ["decks", deck_id, "edhrec"] if method == "GET":
                 deck = self.store.get_deck(deck_id)
@@ -219,12 +230,7 @@ class App:
                         precon_cards = self.precons.cards(page.precon)
                     except MtgUtilsError as error:  # die Empfehlungen bleiben nutzbar
                         precon_error = str(error)
-                prices = None
-                if self.prices and self.catalog:
-                    try:
-                        prices = (self.catalog(False), self.prices(False))
-                    except MtgUtilsError:  # ohne Preise bleiben die Empfehlungen nutzbar
-                        pass
+                prices = self._prices()  # ohne Preise bleiben die Empfehlungen nutzbar
                 data = api.build_edhrec(
                     page, api.parse_deck(deck["text"]), owned, self.index, self.lookup, precon_cards, prices)
                 return 200, {
@@ -249,6 +255,10 @@ class App:
                 return 200, {"set": franchises.SET_CODE, "franchises": [
                     {"key": f.key, "name": f.name, "count": f.count, "query": f.query, "note": f.note}
                     for f in franchises.FRANCHISES]}
+            case ["index"] if method == "GET":
+                if self.card_index is None:
+                    raise HttpError(404, "Kein Kartenindex.")
+                return 200, self.card_index.status()
             case ["sets"] if method == "GET":
                 if self.sets is None:
                     raise HttpError(400, "Sets sind nicht konfiguriert.")

@@ -10,12 +10,15 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
-from . import cache, scryfall
+from . import cache, franchises, scryfall
 from .cards import _images
 from .errors import MtgUtilsError
+
+if TYPE_CHECKING:
+    from .cardindex import CardIndex
 
 SEARCH_URL = "https://api.scryfall.com/cards/search"
 SETS_URL = "https://api.scryfall.com/sets"
@@ -163,7 +166,9 @@ class SetStore:
         sets: Callable[[], list[SetInfo]] = fetch_sets,
         prints: Callable[..., list[Print]] | None = None,
         max_age: float = cache.CACHE_MAX_AGE_SECONDS,
+        index: "CardIndex | None" = None,
     ) -> None:
+        self.index = index
         self.folder = folder
         self._sets, self._prints, self._max_age = sets, prints or self._fetch_with_progress, max_age
         self._progress: dict[str, dict[str, Any]] = {}
@@ -175,7 +180,25 @@ class SetStore:
     def _progress_name(code: str, extra: str) -> str:
         return f"{code}|{extra.lower()}"
 
+    def _indexed_sets(self) -> list[SetInfo]:
+        """Sets aus dem Kartenindex; solange er fehlt, aus der Scryfall-API."""
+        if self.index is not None and self.index.ready:
+            found = [SetInfo(s["code"], s["name"], s["released"], s["kind"], s["count"])
+                     for s in self.index.sets() if s["kind"] not in SKIPPED_SET_TYPES]
+            if found:
+                return sorted(found, key=lambda s: (s.released, s.code), reverse=True)
+        return self._sets()
+
     def _fetch_with_progress(self, code: str, extra: str = "") -> list[Print]:
+        # ohne zusätzlichen Filter kommen die Drucke aus dem Index; unbekanntes Set: API, Index später erneuern
+        ranges = franchises.collector_ranges(extra) if extra else None
+        if (not extra or ranges) and self.index is not None and self.index.ready:
+            cards = self.index.set_prints(code)
+            if ranges:  # Franchise-Filter nur aus Nummernbereichen: lokal auswerten
+                cards = [c for c in cards if franchises.in_ranges(c, ranges)]
+            if cards:
+                return [_print(card) for card in cards]
+            self.index.refresh_on_miss()
         key = self._progress_name(code, extra)
 
         def report(loaded: int, total: int) -> None:
@@ -237,7 +260,7 @@ class SetStore:
             return entry
 
     def sets(self, refresh: bool = False) -> list[SetInfo]:
-        return self._get("sets.json", self._sets, lambda d: [SetInfo(**s) for s in d],
+        return self._get("sets.json", self._indexed_sets, lambda d: [SetInfo(**s) for s in d],
                          lambda v: [asdict(s) for s in v], refresh)[1]
 
     def prints(self, code: str, refresh: bool = False, extra: str = "") -> tuple[float, list[Print]]:

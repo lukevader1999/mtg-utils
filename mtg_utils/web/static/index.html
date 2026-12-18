@@ -32,14 +32,29 @@
 
 <nav id="sourcebar" hidden>
   <div class="seg" id="source-seg">
-    <button type="button" data-source="deck" title="Die Karten des Decks nach Tags">Deck</button><button type="button" data-source="cards" title="Deine ganze Sammlung filtern und sortieren">Meine Sammlung</button><button type="button" data-source="collection" title="Karten aus deiner Sammlung, die noch nicht im Deck sind">Sammlung ohne Deck</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Übersicht</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button><button type="button" data-source="tag" id="tag-tab" hidden title="Alle Karten des zuletzt gewählten Tags">Tag</button>
+    <button type="button" data-source="deck" title="Karten nach Tags: die des Decks oder Kandidaten aus deiner Sammlung">Tags</button><button type="button" data-source="cards" title="Deine Sammlung oder alle Karten eines Tags filtern und sortieren">Sammlung durchsuchen</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Deck-Analyse</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC-Tipps</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button>
   </div>
   <div id="card-search-box">
     <input id="card-search" type="search" placeholder="Karte suchen, Tags ansehen …" autocomplete="off" aria-label="Karte suchen">
     <ul id="card-results" hidden></ul>
   </div>
-  <label id="colors-label" class="muted" hidden><input id="colors-only" type="checkbox" checked> nur Farbidentität des Decks</label>
 </nav>
+
+<div id="scope-bar" hidden>
+  <div class="seg" id="scope-seg" role="group" aria-label="Zeigen">
+    <button type="button" data-scope="deck">Im Deck</button><button type="button" data-scope="collection">In Sammlung, nicht im Deck</button><button type="button" data-scope="alltag">Alle Karten des Tags</button>
+  </div>
+  <div class="seg" id="mcsource-seg" role="group" aria-label="Quelle">
+    <button type="button" data-scope="cards">Meine Sammlung</button><button type="button" data-scope="tag">Alle Karten eines Tags</button>
+  </div>
+  <label id="colors-label" class="muted" hidden><input id="colors-only" type="checkbox" checked> <span id="colors-text">nur Farbidentität des Decks</span></label>
+</div>
+
+<section id="tag-hint" hidden>
+  <h2>Tag wählen</h2>
+  <p class="muted">Quelle „alle Karten eines Tags“: Wähle einen Tag des Decks, oder öffne einen anderen über die Suche oben oder über die Tags einer Karte. „Deck“ und „Besitz“ filtern danach, was im Deck und in der Sammlung ist.</p>
+  <div id="tag-hint-list"></div>
+</section>
 
 <section id="loading" role="status" aria-live="polite" hidden>
   <progress></progress>
@@ -58,15 +73,10 @@
   </aside>
   <section id="cards">
     <div class="toolbar">
-      <div class="seg" id="view-seg"><button type="button" data-view="images">Bilder</button><button type="button" data-view="names">Namen</button></div>
-      <div class="seg" id="mode-seg" title="Wie mehrere geöffnete Tags dargestellt werden">
-        <button type="button" data-mode="separate">Einzeln</button><button type="button" data-mode="and">Schnitt (UND)</button><button type="button" data-mode="or">Vereinigung (ODER)</button>
-      </div>
       <label class="muted" id="size-label">Größe <input id="size" type="range" min="120" max="400" step="10" value="240"></label>
-      <select id="sort" aria-label="Sortierung"><option value="name">Name</option><option value="cmc">Manawert</option><option value="edhrec">EDHREC-Rang</option></select>
+      <select id="sort" aria-label="Sortierung"><option value="name">Name</option><option value="cmc">Manawert</option><option value="edhrec">EDHREC-Rang</option><option value="price">Preis (Trend)</option></select>
       <button id="sort-dir" type="button"></button>
       <button id="close-all" type="button">Alle schließen</button>
-      <button id="export-all" type="button" title="Alle Karten dieser Ansicht als Textliste">Alle exportieren</button>
     </div>
     <div id="panels"></div>
     <p id="empty" class="muted">Tag links anklicken, um seine Karten zu sehen.</p>
@@ -105,7 +115,7 @@
     <div id="ed-groups"></div>
   </section>
   <section id="mycards" hidden>
-    <div class="ov-head"><h2 id="mc-title">Meine Sammlung</h2><a id="mc-scryfall" target="_blank" rel="noopener" hidden>Bei Scryfall</a><span id="mc-info" class="muted"></span></div>
+    <div class="ov-head"><h2 id="mc-title">Sammlung durchsuchen</h2><a id="mc-scryfall" target="_blank" rel="noopener" hidden>Bei Scryfall</a><span id="mc-info" class="muted"></span></div>
     <div class="toolbar">
       <input id="mc-text" type="search" placeholder="Name, Typ oder Regeltext" aria-label="Textsuche" autocomplete="off">
       <input id="mc-tags" list="mc-tag-list" placeholder="Tags, mit Komma = UND" aria-label="Tags" autocomplete="off">
