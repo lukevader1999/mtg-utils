@@ -850,9 +850,11 @@ function exportCards(title, items) {
 }
 
 function indicator(c) { return c.direct ? null : "über Kind-Tag"; }
-// Plakette auf der Karte; in „Tags“ zeigt die Preis-Sortierung den Preis
-const badge = (c, card) => (state.sort === "price" && ["deck", "collection"].includes(state.source)
-  ? (card.price != null ? eur(card.price) : "kein Preis") : null) || c.badge || indicator(c);
+// Preis (günstigster Cardmarket-Trend) in den Ansichten, deren Karten aus dem Deck kommen; sonst setzt die Ansicht ihre eigene Plakette
+const priceOf = (card) => (["deck", "collection", "alltag", "overview"].includes(state.source)
+  ? (card.price != null ? eur(card.price) : state.sort === "price" ? "kein Preis" : null) : null);
+// Plakette auf der Karte: Kennzeichnung der Ansicht, dahinter der Preis
+const badge = (c, card) => [c.badge || indicator(c), priceOf(card)].filter(Boolean).join(" · ") || null;
 
 function grid(items, keepOrder = false) {
   const cards = data().cards;
@@ -876,7 +878,7 @@ function names(items, keepOrder = false) {
     const card = cards[c.id];
     const li = h("li", { tabindex: 0, onclick: () => showDetail(card), onkeydown: (e) => { if (e.key === "Enter") showDetail(card); } },
       card.copies > 1 ? h("span", { class: "c" }, `${card.copies}× `) : null, card.name,
-      indicator(c) && h("span", { class: "c" }, ` (${indicator(c)})`), c.badge && h("span", { class: "c" }, ` · ${c.badge}`), c.mark && h("span", { class: "stat" }, c.mark), " ", moxfieldLink(card, { class: "mox-name", text: "↗ Moxfield" }));
+      indicator(c) && h("span", { class: "c" }, ` (${indicator(c)})`), c.badge && h("span", { class: "c" }, ` · ${c.badge}`), priceOf(card) && h("span", { class: "c" }, ` · ${priceOf(card)}`), c.mark && h("span", { class: "stat" }, c.mark), " ", moxfieldLink(card, { class: "mox-name", text: "↗ Moxfield" }));
     if (card.images) hoverPreview(li, card);
     return li;
   }));

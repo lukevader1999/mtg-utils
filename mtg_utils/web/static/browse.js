@@ -181,7 +181,7 @@ function mcBadge(c) {
   }[mcView().sort];
   const value = metric ? metric() : price;
   if (tag) return [value, metric && value !== price && price, !c.direct && "über Kind-Tag"].filter(Boolean).join(" · ");
-  return [c.set && c.set.toUpperCase(), c.finish && "F", value].filter(Boolean).join(" · ");
+  return [c.set && c.set.toUpperCase(), c.finish && "F", value, metric && value !== price && price].filter(Boolean).join(" · ");
 }
 
 function mcDetail(card) {

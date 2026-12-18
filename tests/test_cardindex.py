@@ -263,3 +263,17 @@ def test_franchise_filters_run_locally(setup, monkeypatch):
     store = SetStore(sets=lambda: [], index=index)
     _, prints = store.prints("sld", extra="(cn>=5 cn<=6) OR cn:20")
     assert [p.number for p in prints] == ["5", "6", "20"]
+
+
+def test_best_print_prefers_standard_over_special_treatments(setup):
+    index, source, _ = setup
+    source.rows = [
+        full("The One Ring", "ltr", "246", oracle="ring", promo_types=["universesbeyond"], released_at="2023-06-23"),
+        full("The One Ring", "ltr", "697", oracle="ring", frame_effects=["showcase", "legendary"],
+             promo_types=["boosterfun", "scroll"], released_at="2023-11-03"),
+        full("The One Ring", "ltr", "380", oracle="ring", frame_effects=["extendedart"], released_at="2023-06-23"),
+        full("The One Ring", "ltr", "748", oracle="ring", full_art=True, border_color="borderless", released_at="2023-11-03"),
+    ]
+    index.ensure()
+    assert index.by_oracle_ids(["ring"])["ring"]["collector_number"] == "246"
+    assert index.by_names(["The One Ring"])["the one ring"]["collector_number"] == "246"

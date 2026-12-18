@@ -30,6 +30,9 @@ MISS_RETRY_SECONDS = 24 * 60 * 60
 DOWNLOAD_TIMEOUT_SECONDS = 60
 BATCH_ROWS = 5000
 SCHEMA_VERSION = "1"
+FANCY_FRAME_EFFECTS = {"showcase", "extendedart", "inverted", "shatteredglass", "colorshifted"}
+ODD_SET_TYPES = ("memorabilia", "funny", "token", "minigame", "box", "spellbook", "treasure_chest")  # z. B. Secret Lair
+NEUTRAL_PROMO_TYPES = {"universesbeyond"}  # kennzeichnet nur das Franchise, nicht die Ausführung
 
 # Nur diese Felder landen im Index (alles andere wird verworfen).
 KEPT_FIELDS = (
@@ -304,12 +307,19 @@ class CardIndex:
         return [json.loads(row[0]) for row in rows]
 
     @staticmethod
-    def _best(cards: list[dict[str, Any]]) -> dict[str, Any]:
-        """Der „normalste“ Druck: Papier vor digital, kein Promo, schwarzer Rand, ohne Variante, neuester zuerst."""
+    def _fancy(card: dict[str, Any]) -> bool:
+        """Sonderausführung: Showcase, Extended Art, Full Art, Textless oder Promo-Art (außer „Universes Beyond“)."""
+        return bool(
+            set(card.get("frame_effects") or ()) & FANCY_FRAME_EFFECTS or card.get("full_art") or card.get("textless")
+            or set(card.get("promo_types") or ()) - NEUTRAL_PROMO_TYPES)
+
+    @classmethod
+    def _best(cls, cards: list[dict[str, Any]]) -> dict[str, Any]:
+        """Der Standarddruck: Papier, kein Promo, schwarzer Rand, ohne Sonderausführung, neuester zuerst."""
         cards = sorted(cards, key=lambda c: str(c.get("released_at", "")), reverse=True)
         return min(cards, key=lambda c: (
             bool(c.get("digital")), bool(c.get("promo")), c.get("border_color", "black") != "black",
-            bool(c.get("variation")), c.get("set_type") in ("memorabilia", "funny", "token")))
+            cls._fancy(c), bool(c.get("variation")), c.get("set_type") in ODD_SET_TYPES))
 
     def by_names(self, names: Iterable[str]) -> dict[str, dict[str, Any]]:
         """Beste englische Fassung je Name (Kleinschreibung → Karte); `A // B` auch über die Vorderseite."""
