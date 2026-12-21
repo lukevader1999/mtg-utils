@@ -1,14 +1,10 @@
 # Spezifikation: Betrieb im Container (Homelab)
 
-Stand: Entwurf. Baut auf [web.md](web.md) auf, Gemeinsames in [SPEC.md](../SPEC.md).
-
 ## 1. Ziel
-`serve` läuft als Docker-Image dauerhaft auf dem Homelab hinter Traefik. Lokaler Betrieb
-(Windows/macOS, `python -m mtg_utils serve`) bleibt unverändert.
+`serve` läuft als Docker-Image dauerhaft auf einem Server. Der Server kümmert sich Routing, Authentifizierung, Backup und so weiter. Der lokale Testbetrieb (Windows/macOS, `python -m mtg_utils serve`) ist weiterhin möglich.
 
 ## 2. Konfiguration
-Umgebungsvariablen als Standardwerte; CLI-Optionen haben Vorrang. Ohne Variablen gilt das
-bisherige Verhalten (Ordner relativ zum Projekt).
+Umgebungsvariablen als Standardwerte; CLI-Optionen haben Vorrang. Ohne Variablen werden Ordner relativ zum Projekt gesetzt.
 
 | Variable | Standard | Wirkung |
 | --- | --- | --- |
