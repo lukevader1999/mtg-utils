@@ -766,13 +766,32 @@ function renderOverview() {
   }
   const types = Object.entries(byType).sort((a, b) => b[1] - a[1]);
   const top = types[0]?.[1] || 1;
-  $("#ov-types").replaceChildren(...types.map(([t, n]) => h("div", { class: "hbar" },
+  const pick = (kind, key) => () => {
+    state.ovStat = state.ovStat && state.ovStat.kind === kind && state.ovStat.key === key ? null : { kind, key };
+    renderOverview();
+  };
+  const isSel = (kind, key) => state.ovStat?.kind === kind && state.ovStat.key === key;
+  $("#ov-types").replaceChildren(...types.map(([t, n]) => h("div", { class: "hbar clickable" + (isSel("type", t) ? " sel" : ""), role: "button", tabindex: 0,
+    "aria-pressed": isSel("type", t), onclick: pick("type", t), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick("type", t)(); } } },
     h("span", {}, TYPE_NAMES[t]), h("div", { class: "track" }, h("div", { class: "fill", style: `width:${n / top * 100}%` })),
     h("span", { class: "n" }, `${n} · ${percent(n / d.total)}`))));
   const most = Math.max(...curve, 1);
   $("#ov-avg").textContent = spells ? `· Ø ${(cmcSum / spells).toFixed(2)} (ohne Länder)` : "";
   $("#ov-curve").replaceChildren(h("div", { class: "curve" }, curve.map((n, i) =>
-    h("div", { title: `${n} Karten` }, n, h("i", { style: `height:${n / most * 140}px` }), h("span", {}, i === 7 ? "7+" : i)))));
+    h("div", { title: `${n} Karten`, class: "clickable" + (isSel("cmc", i) ? " sel" : ""), role: "button", tabindex: 0, "aria-pressed": isSel("cmc", i), onclick: pick("cmc", i),
+      onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick("cmc", i)(); } } },
+    n, h("i", { style: `height:${n / most * 140}px` }), h("span", {}, i === 7 ? "7+" : i)))));
+  const st = state.ovStat;
+  let items = [], title = "";
+  if (st) {
+    if (st.kind === "type") { title = TYPE_NAMES[st.key]; items = d.cards.map((c, id) => ({ c, id })).filter(({ c }) => primaryType(c) === st.key); }
+    else {
+      title = `Manawert ${st.key === 7 ? "7+" : st.key}`;
+      items = d.cards.map((c, id) => ({ c, id })).filter(({ c }) => primaryType(c) !== "Land" && Math.min(7, Math.floor(c.cmc)) === st.key);
+    }
+    items = items.map(({ id }) => ({ id, direct: true }));
+  }
+  $("#ov-stat").replaceChildren(...(st ? [items.length ? panel(title, items, null, false, null) : h("p", { class: "muted" }, "Keine Karten.")] : []));
 }
 
 // ---------- Kategorien anpassen (je Deck, auf dem Server gespeichert) ----------

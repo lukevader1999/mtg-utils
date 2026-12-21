@@ -318,6 +318,7 @@ class CardIndex:
         """Der Standarddruck: Papier, kein Promo, schwarzer Rand, ohne Sonderausführung, neuester zuerst."""
         cards = sorted(cards, key=lambda c: str(c.get("released_at", "")), reverse=True)
         return min(cards, key=lambda c: (
+            c.get("layout") == "art_series",  # Art-Karten teilen den Namen der echten Karte (Manawert 0), nie als Standarddruck
             bool(c.get("digital")), bool(c.get("promo")), c.get("border_color", "black") != "black",
             cls._fancy(c), bool(c.get("variation")), c.get("set_type") in ODD_SET_TYPES))
 
