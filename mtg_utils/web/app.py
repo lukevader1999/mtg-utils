@@ -3,11 +3,12 @@
 import functools
 import time
 from datetime import datetime, timezone
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from .. import cards as card_search
+from .. import deck_search
 from ..cards import Card
 from .. import edhrec as edhrec_source
 from .. import franchises
@@ -50,14 +51,6 @@ def _patterns(value: Any) -> list[str]:
     return cleaned
 
 
-def _target(value: Any) -> int | None:
-    if value is None or value == "":
-        return None
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= config.MAX_TARGET:
-        raise HttpError(400, f"Richtwerte müssen ganze Zahlen von 0 bis {config.MAX_TARGET} sein.")
-    return value
-
-
 def _categories(value: Any) -> list[dict[str, Any]]:
     if not isinstance(value, list) or len(value) > config.MAX_CATEGORIES:
         raise HttpError(400, "Kategorien: Liste mit höchstens " f"{config.MAX_CATEGORIES} Einträgen erwartet.")
@@ -74,12 +67,9 @@ def _categories(value: Any) -> list[dict[str, Any]]:
         tags = _patterns(item.get("tags") or [])
         if len(tags) > config.MAX_CATEGORY_TAGS:
             raise HttpError(400, "Zu viele Tags in einer Kategorie.")
-        low, high = _target(item.get("min")), _target(item.get("max"))
-        if low is not None and high is not None and low > high:
-            raise HttpError(400, f"„{name.strip()}“: Minimum ist größer als das Maximum.")
         if not tags and not type_.strip():
             raise HttpError(400, f"„{name.strip()}“ braucht Tags oder einen Kartentyp.")
-        result.append({"name": name.strip(), "tags": tags, "type": type_.strip(), "min": low, "max": high})
+        result.append({"name": name.strip(), "tags": tags, "type": type_.strip()})
     return result
 
 
@@ -104,7 +94,9 @@ class App:
         catalog: Callable[[bool], Catalog] | None = None,
         card_index: Any = None,
         lands: LandSource | None = None,
+        search: Callable[[Iterable[str], str], list[str]] = deck_search.matching_names,
     ) -> None:
+        self.search = search
         self.card_index, self.lands = card_index, lands
         self.print_lookup, self.oracle_lookup, self.catalog = print_lookup, oracle_lookup, catalog
         self.collection_rows = getattr(collection, "rows", None)
@@ -226,6 +218,13 @@ class App:
                 restrict = query.get("all") != ["1"]
                 result = api.build_candidates(owned, deck["text"], self.index, self.lookup, restrict, self._prices())
                 return 200, {**result, "source": name, "restricted": restrict}
+            case ["decks", deck_id, "search"] if method == "GET":
+                deck = self.store.get_deck(deck_id)
+                if deck is None:
+                    raise HttpError(404, "Deck nicht gefunden.")
+                text = deck_search.check_query((query.get("q") or [""])[0])
+                names = api.parse_deck(deck["text"]).names.values()
+                return 200, {"q": text, "names": self.search(names, text) if text else []}
             case ["decks", deck_id, "edhrec"] if method == "GET":
                 deck = self.store.get_deck(deck_id)
                 if deck is None:

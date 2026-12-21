@@ -32,7 +32,7 @@
 
 <nav id="sourcebar" hidden>
   <div class="seg" id="source-seg">
-    <button type="button" data-source="deck" title="Karten nach Tags: die des Decks oder Kandidaten aus deiner Sammlung">Tags</button><button type="button" data-source="cards" title="Deine Sammlung oder alle Karten eines Tags filtern und sortieren">Sammlung durchsuchen</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Deck-Analyse</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC-Tipps</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button><button type="button" data-source="lands" title="Manabasis des Decks: Landanzahl, Manaquellen je Farbe, Dual-Land-Familien und Katalog mit Preisen">Land-Base</button>
+    <button type="button" data-source="deck" title="Karten nach Tags: die des Decks oder Kandidaten aus deiner Sammlung">Tags</button><button type="button" data-source="cards" title="Deine Sammlung oder alle Karten eines Tags filtern und sortieren">Sammlung durchsuchen</button><button type="button" data-source="overview" title="Deck durchsuchen (z. B. legendäre Artefakte), Kategorien, Typen, Manakurve">Deck-Analyse</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC-Tipps</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button><button type="button" data-source="lands" title="Manabasis des Decks: Landanzahl, Manaquellen je Farbe, Dual-Land-Familien und Katalog mit Preisen">Land-Base</button>
   </div>
   <div id="card-search-box">
     <input id="card-search" type="search" placeholder="Karte suchen, Tags ansehen …" autocomplete="off" aria-label="Karte suchen">
@@ -83,9 +83,16 @@
   </section>
   <section id="overview" hidden>
     <div class="ov-head">
-      <h2>Zusammensetzung</h2><span id="ov-total" class="muted"></span>
+      <h2>Deck-Analyse</h2><span id="ov-total" class="muted"></span>
       <button id="edit-categories" type="button">Kategorien anpassen</button>
     </div>
+    <h3>Deck durchsuchen</h3>
+    <div class="row tight"><input id="ov-query" type="search" placeholder="Scryfall-Suche, z. B. t:legendary t:artifact" autocomplete="off" aria-label="Deck durchsuchen">
+    <button id="ov-search" type="button" class="primary">Suchen</button>
+    <a href="https://scryfall.com/docs/syntax" target="_blank" rel="noopener">Syntax</a><span id="ov-note" class="muted"></span><span id="ov-error" class="err" role="alert"></span></div>
+    <div id="ov-chips" class="chips" role="group" aria-label="Kartentypen"></div>
+    <div id="ov-results"></div>
+    <h3>Kategorien</h3>
     <div id="ov-cats"></div>
     <div class="ov-two">
       <div><h3>Kartentypen</h3><div id="ov-types"></div></div>
@@ -205,8 +212,8 @@
 <dialog id="categories">
   <button type="button" class="close" id="categories-close" aria-label="Schließen">×</button>
   <h2>Kategorien dieses Decks</h2>
-  <p class="muted">Tags: Scryfall-Tags (Slugs, mit Komma getrennt), Kind-Tags zählen mit. Typ: Kartentyp wie <code>Land</code> oder <code>Creature</code>. Min/Max: Zielbereich für die Ampel, leer = nur zählen.</p>
-  <table id="cat-table"><thead><tr><th>Name</th><th>Tags</th><th>Typ</th><th>Min</th><th>Max</th><th></th></tr></thead><tbody></tbody></table>
+  <p class="muted">Tags: Scryfall-Tags (Slugs, mit Komma getrennt), Kind-Tags zählen mit. Typ: Kartentyp wie <code>Land</code> oder <code>Creature</code>.</p>
+  <table id="cat-table"><thead><tr><th>Name</th><th>Tags</th><th>Typ</th><th></th></tr></thead><tbody></tbody></table>
   <div class="row"><button id="cat-add" type="button">Kategorie hinzufügen</button><button id="cat-save" type="button" class="primary">Speichern</button><button id="cat-reset" type="button">Standard (Commander)</button><span id="cat-info" class="muted"></span></div>
 </dialog>
 <dialog id="export">

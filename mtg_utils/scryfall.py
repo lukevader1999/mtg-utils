@@ -33,6 +33,13 @@ def request_json(url: str, payload: dict[str, Any] | None = None, not_found: str
     except urllib.error.HTTPError as error:
         if error.code == 404 and not_found:
             raise MtgUtilsError(not_found) from None
+        if error.code == 400:  # Scryfall erklärt, was am Suchausdruck nicht stimmt
+            try:
+                details = json.load(error).get("details")
+            except (OSError, ValueError, AttributeError):
+                details = None
+            if isinstance(details, str) and details:
+                raise MtgUtilsError(f"Scryfall: {details}") from None
         raise MtgUtilsError(f"Scryfall nicht erreichbar ({error}).") from None
     except (OSError, HTTPException) as error:
         raise MtgUtilsError(f"Scryfall nicht erreichbar ({error}).") from None
