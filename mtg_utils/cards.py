@@ -28,6 +28,8 @@ class Card:
     """Rückseite nur bei Karten, deren Seiten eigene Bilder haben (doppelseitig)."""
     edhrec_rank: int = 0
     """EDHREC-Rang (1 = am beliebtesten); 0 = kein Rang."""
+    oracle_text: str = ""
+    """Regeltext; bei mehrseitigen Karten alle Seiten, durch ` // ` getrennt."""
 
 
 def _images(uris: Any) -> tuple[str, str]:
@@ -35,6 +37,12 @@ def _images(uris: Any) -> tuple[str, str]:
     if not isinstance(uris, dict):
         return "", ""
     return str(uris.get("small") or ""), str(uris.get("normal") or "")
+
+
+def _oracle_text(data: dict[str, Any]) -> str:
+    if data.get("oracle_text"):
+        return str(data["oracle_text"])
+    return " // ".join(str(f["oracle_text"]) for f in data.get("card_faces") or [] if f.get("oracle_text"))
 
 
 def _card(data: Any) -> Card:
@@ -56,6 +64,7 @@ def _card(data: Any) -> Card:
             *front,
             *back,
             int(data.get("edhrec_rank") or 0),
+            _oracle_text(data),
         )
     except (KeyError, IndexError, TypeError, AttributeError):
         raise MtgUtilsError("Scryfall: unerwartete Antwort.") from None

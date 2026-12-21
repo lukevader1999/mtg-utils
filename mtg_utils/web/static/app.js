@@ -16,6 +16,7 @@ const state = {
   ovQuery: "", ovTypes: new Set(), ovFound: null, ovBusy: false, ovError: "",  // Suche der Deck-Analyse
   openCats: new Set(),  // aufgeklappte Kategorien der Übersicht
   coll: null,           // Antwort für "collection", wird beim ersten Öffnen geladen
+  side: null,           // Antwort für "sideboard" ({count, data}), wird beim ersten Öffnen geladen
   edhrec: null,         // Antwort für "edhrec" (Commander des Decks), wird beim ersten Öffnen geladen
   edSort: "lift", edFilter: "all",
   edGroup: localStorage.getItem("mtg-utils.edGroup") !== "0",  // EDHREC: nach Typ gruppieren
@@ -43,7 +44,7 @@ function renderTagHint() {
   $("#tag-hint").hidden = false;
   if (!$("#status").style.color) status("");
 }
-const data = () => (state.source === "alltag" ? allData() : state.source === "collection" ? state.coll : state.source === "edhrec" ? state.edhrec?.data
+const data = () => (state.source === "alltag" ? allData() : state.source === "collection" ? state.coll : state.source === "sideboard" ? state.side?.data : state.source === "edhrec" ? state.edhrec?.data
   : state.source === "treatments" ? state.trData : state.source === "lands" ? ld.ds : ["cards", "tag"].includes(state.source) ? mcData() : state.deck?.data);
 
 async function call(method, url, body) {
@@ -127,7 +128,7 @@ async function loadDeck(id) {
   status("Lädt …");
   try {
     state.deck = await call("GET", `/api/decks/${id}`);
-    state.open = []; state.search = ""; $("#tag-search").value = ""; state.coll = null; state.edhrec = null; state.edError = "";
+    state.open = []; state.search = ""; $("#tag-search").value = ""; state.coll = null; state.side = null; state.edhrec = null; state.edError = "";
     status("");
     if (state.deck.error) { status(state.deck.error, true); openLoad(true); }
     else $("#load").hidden = true;
@@ -156,10 +157,10 @@ async function save() {
     if (state.editing) {
       const res = await call("PUT", `/api/decks/${state.deck.id}`, { name, text });
       state.deck = { ...state.deck, ...res, error: undefined };
-      state.coll = null; state.edhrec = null;
+      state.coll = null; state.side = null; state.edhrec = null;
     } else {
       state.deck = await call("POST", "/api/decks", { name, text });
-      state.open = []; state.coll = null; state.edhrec = null;
+      state.open = []; state.coll = null; state.side = null; state.edhrec = null;
     }
     state.decks = (await call("GET", "/api/decks")).decks;
     $("#load").hidden = true; status("");
@@ -197,7 +198,7 @@ function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   state.open = (p.get("open") || "").split(",").filter(Boolean);
   state.view = p.get("view") === "names" ? "names" : "images";
-  state.source = ["cards", "collection", "alltag", "overview", "edhrec", "treatments", "lands", "tag"].includes(p.get("source")) ? p.get("source") : "deck";
+  state.source = ["cards", "collection", "alltag", "overview", "edhrec", "treatments", "lands", "tag", "sideboard"].includes(p.get("source")) ? p.get("source") : "deck";
   if (p.get("tag")) state.tagSlug = state.tagLabel = p.get("tag");
   if (state.source === "tag" && !state.tagSlug) state.source = "deck";
   if (p.get("set")) state.trSet = p.get("set").toLowerCase();
@@ -239,7 +240,47 @@ async function fetchCollection() {
   render();
 }
 
+async function fetchSideboard() {
+  if (state.sideLoading) return;
+  state.sideLoading = true;
+  const id = state.deck.id;
+  status("Sideboard wird geladen …");
+  try {
+    const res = await call("GET", `/api/decks/${id}/sideboard`);
+    if (state.deck?.id === id) state.side = res;
+    status("");
+  } catch (e) {
+    state.source = "deck"; status(e.message, true); writeHash();
+  }
+  state.sideLoading = false;
+  render();
+}
+
+// Sideboard eines Decks: Binder-CSV aus Moxfield, ersetzt die bisherige Liste dieses Decks
+async function importSideboard(file) {
+  if (!state.deck) { status("Zuerst ein Deck wählen, dann das Sideboard hinzufügen.", true); return; }
+  status("Sideboard wird gespeichert …");
+  try {
+    const res = await call("PUT", `/api/decks/${state.deck.id}`, { sideboard: await file.text() });
+    state.deck.sideboard = res.sideboard; state.side = null; state.open = [];
+    state.source = "sideboard"; state.search = ""; $("#tag-search").value = "";
+    $("#status").style.color = ""; status(""); writeHash(); render();
+  } catch (err) { status(err.message, true); }
+}
+
+async function clearSideboard() {
+  if (!confirm("Sideboard dieses Decks leeren?")) return;
+  try {
+    const res = await call("PUT", `/api/decks/${state.deck.id}`, { sideboard: null });
+    state.deck.sideboard = res.sideboard; state.side = null; state.open = [];
+    $("#status").style.color = ""; status(""); render();
+  } catch (err) { status(err.message, true); }
+}
+
 function render() {
+  $("#side-bar").hidden = $("#side-empty").hidden = true;
+  const sideTab = document.querySelector('#source-seg [data-source="sideboard"]');
+  sideTab.textContent = "Sideboard" + (state.deck?.sideboard ? ` (${state.deck.sideboard})` : "");
   $("#edhrec").hidden = $("#treatments").hidden = $("#mycards").hidden = $("#lands").hidden = true;
   // Der Landkatalog braucht kein Deck
   $("#app").hidden = $("#sourcebar").hidden = !state.deck?.data && state.source !== "lands";
@@ -260,6 +301,12 @@ function render() {
     if (!state.collLoading) fetchCollection(); else $("#loading").hidden = false;
     return;
   }
+  if (state.source === "sideboard") {
+    for (const b of document.querySelectorAll("#source-seg button")) b.setAttribute("aria-pressed", b.dataset.source === "sideboard");
+    if (!state.side) { $("#app").hidden = true; hideLoading(); fetchSideboard(); return; }
+    if (!state.side.data) { $("#app").hidden = true; hideLoading(); $("#side-empty").hidden = false; return; }
+    $("#side-bar").hidden = false;
+  }
   if (state.source !== "collection" || state.coll) $("#loading").hidden = true;
   if (state.source === "edhrec") { renderEdhrecTab(); return; }
   if (state.source === "cards" || state.source === "tag") { renderMine(); return; }
@@ -276,6 +323,12 @@ function render() {
     const unknown = d.unknown.length ? ` · nicht gefunden: ${d.unknown.join(", ")}` : "";
     status(state.source === "alltag"
       ? "Alle Karten der geöffneten Tags (Scryfall-Oracle-Tags); „im Deck“ und „Sammlung“ markieren, was du schon hast."
+      : state.source === "sideboard"
+      ? (() => {
+        const inDeck = d.cards.filter((c) => state.deck.data.cards.some((k) => k.name === c.name)).length;
+        $("#side-info").textContent = `${d.total} Karten im Sideboard von „${state.deck.name}“, davon ${inDeck} verschiedene auch im Deck${unknown}`;
+        return "";
+      })()
       : state.source === "collection"
       ? `${d.total} Karten aus ${state.coll.source}, nicht im Deck${state.collRestricted ? ` (Farbidentität ${d.colors || "farblos"})` : ""}${unknown}`
       : `${d.total} Karten, ${d.tagged} mit Tags${unknown}`);
@@ -892,7 +945,7 @@ function exportCards(title, items) {
 
 function indicator(c) { return c.direct ? null : "über Kind-Tag"; }
 // Preis (günstigster Cardmarket-Trend) in den Ansichten, deren Karten aus dem Deck kommen; sonst setzt die Ansicht ihre eigene Plakette
-const priceOf = (card) => (["deck", "collection", "alltag", "overview"].includes(state.source)
+const priceOf = (card) => (["deck", "collection", "alltag", "overview", "sideboard"].includes(state.source)
   ? (card.price != null ? eur(card.price) + (card.foil ? " F" : "") : state.sort === "price" ? "kein Preis" : null) : null);
 // Plakette auf der Karte: Kennzeichnung der Ansicht, dahinter der Preis
 const badge = (c, card) => [c.badge || indicator(c), priceOf(card)].filter(Boolean).join(" · ") || null;
@@ -944,7 +997,7 @@ function hoverPreview(el, card) {
 // „Alle Karten des Tags“: Tags der Karte stammen aus der Antwort ihres Tags (Karten dort mit eigener Nummerierung)
 const detailContext = (card) => (state.source === "alltag" && card.src
   ? { ds: state.allRes[card.src], where: "edhrec" }
-  : { ds: data(), where: ["cards", "tag", "collection", "edhrec", "treatments", "lands"].includes(state.source) ? state.source : "deck" });
+  : { ds: data(), where: ["cards", "tag", "collection", "edhrec", "treatments", "lands", "sideboard"].includes(state.source) ? state.source : "deck" });
 
 function showDetail(card, ctx = detailContext(card)) {
   if (card.src) card = { ...card, id: card.origId };
@@ -959,6 +1012,10 @@ function showDetail(card, ctx = detailContext(card)) {
     img.src = src ? src.normal : ""; img.alt = card.name; img.hidden = !src;
   };
   setImage();
+  // Preis wie auf der Karte unten links (nur Karten mit einer Zahl; Treatments zeigen ihre Preise im Text)
+  const price = $("#detail-price");
+  price.hidden = typeof card.price !== "number";
+  if (!price.hidden) price.textContent = eur(card.price) + (card.foil ? " F" : "");
   flip.hidden = !card.images_back;
   flip.textContent = "Rückseite";
   flip.onclick = () => { back = !back; flip.textContent = back ? "Vorderseite" : "Rückseite"; setImage(); };
@@ -1050,7 +1107,7 @@ async function uploadCollection(file) {
   status("Sammlung wird hochgeladen …");
   try {
     const res = await call("PUT", "/api/collection", { text: await file.text() });
-    state.coll = null; state.edhrec = null; mc.data = null; mc.tagData = null;
+    state.coll = null; state.side = null; state.edhrec = null; mc.data = null; mc.tagData = null;
     status(`Sammlung aktualisiert: ${res.cards} Karten aus ${res.source}`);
     if (state.deck?.data) render();
   } catch (err) { status(err.message, true); }
@@ -1068,6 +1125,7 @@ function initDrop(targets) {
     e.preventDefault(); // sonst öffnet der Browser die Datei
     if (document.querySelector("dialog[open]")) { e.dataTransfer.dropEffect = "none"; return; }
     zone.hidden = false;
+    zone.querySelector('[data-drop="sideboard"]').hidden = !state.deck;  // Sideboard braucht ein aktives Deck
     mark(over(e));
     e.dataTransfer.dropEffect = over(e) ? "copy" : "none";
   });
@@ -1093,7 +1151,14 @@ async function init() {
   initDrop({
     deck: async (f) => { if ($("#load").hidden) openLoad(false); await takeFile(f); $("#load").scrollIntoView(); },
     collection: uploadCollection,
+    sideboard: importSideboard,
   });
+  for (const id of ["#side-file", "#side-file-empty"]) $(id).onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (file) await importSideboard(file);
+  };
+  $("#side-clear").onclick = clearSideboard;
   for (const b of document.querySelectorAll(".tabs button")) b.onclick = () => { state.kind = b.dataset.kind; render(); };
   const size = $("#size");
   size.value = localStorage.getItem("mtg-utils.size") || size.value;

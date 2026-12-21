@@ -27,10 +27,14 @@ _PRINTING = re.compile(r"\s+\([A-Za-z0-9]{2,6}\)(?:\s+\S+)*(?:\s+\*\w\*)?$")
 _PRINTING_PARTS = re.compile(r"\s+\(([A-Za-z0-9]{2,6})\)(?:\s+(\S+))?(?:\s+\S+)*(?:\s+\*\w\*)?$")
 
 
+def is_moxfield_csv(text: str) -> bool:
+    first = next((line for line in text.splitlines() if line.strip()), "")
+    return collection_config.MOXFIELD_COUNT in first and collection_config.MOXFIELD_NAME in first
+
+
 def parse_deck(text: str) -> Collection:
     """Moxfield-CSV (Kopfzeile `Count,Name`) oder einfache Textliste."""
-    first = next((line for line in text.splitlines() if line.strip()), "")
-    if collection_config.MOXFIELD_COUNT in first and collection_config.MOXFIELD_NAME in first:
+    if is_moxfield_csv(text):
         return moxfield.parse(text, include_proxies=True)
     deck = Collection()
     for line in text.splitlines():

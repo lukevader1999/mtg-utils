@@ -192,3 +192,53 @@ button.linklike{border:none;background:none;padding:0;color:var(--accent);text-d
 .chip[aria-pressed=true]{background:var(--accent2);border-color:var(--accent)}
 .ld-summary .chip,.ld-kinds .chip{cursor:pointer}
 #overview h3{margin:1.2rem 0 .5rem;font-size:.95rem}#ov-query{flex:1;max-width:32rem}#overview .row.tight{margin-bottom:.5rem;align-items:center}#ov-error{color:#ff6b6b}#ov-chips{margin-bottom:.8rem}#ov-results{margin-bottom:1rem}
+
+/* KI-Chat: rechts angedockt, in jedem Reiter */
+body.chat-open{padding-right:var(--chat-w,400px)}
+#chat{position:fixed;top:0;right:0;bottom:0;width:var(--chat-w,400px);display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);z-index:20}
+#chat[hidden]{display:none}
+.chat-head{display:flex;align-items:center;gap:.5rem;padding:.5rem .7rem;border-bottom:1px solid var(--line)}
+.chat-head label{margin-left:auto;font-size:13px;display:flex;gap:.3rem;align-items:center}
+.chat-head button{padding:.15rem .5rem;font-size:13px}
+.chat-head #chat-close{margin-left:.2rem}
+.chat-pad{padding:1rem}
+.chat-pad .code{font:600 1.5rem ui-monospace,monospace;letter-spacing:.1em}
+#chat-error{color:#ff6b6b}
+#chat-main{display:flex;flex-direction:column;flex:1;min-height:0}
+#chat-main[hidden]{display:none}
+#chat-log{flex:1;overflow:auto;padding:.7rem;display:flex;flex-direction:column;gap:.6rem}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere;padding:.5rem .7rem;border-radius:8px;max-width:92%;border:1px solid var(--line)}
+.msg.user{align-self:flex-end;background:var(--accent2);border-color:var(--accent)}
+.msg.assistant{align-self:flex-start;background:var(--bg)}
+.chat-form{display:flex;gap:.5rem;padding:.6rem;border-top:1px solid var(--line);align-items:flex-end}
+.chat-form textarea{flex:1;resize:vertical}
+@media(max-width:800px){body.chat-open{padding-right:0}#chat{width:100%}}
+#chat-grip{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none;z-index:1}
+#chat-grip:hover,#chat-grip:focus-visible,body.chat-dragging #chat-grip{background:var(--accent);opacity:.5}
+body.chat-dragging{user-select:none;cursor:col-resize}
+.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
+.md p{margin:.4rem 0}.md h3,.md h4,.md h5,.md h6{margin:.7rem 0 .3rem;font-size:1rem}.md h3{font-size:1.05rem}
+.md ul,.md ol{margin:.3rem 0;padding-left:1.3rem}.md li{margin:.1rem 0}
+.md code{font:12.5px ui-monospace,monospace;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:0 .25rem}
+.md pre{margin:.4rem 0;padding:.5rem;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px}.md pre code{border:0;padding:0;background:none}
+.md-table{overflow:auto;margin:.4rem 0}.md table{border-collapse:collapse;font-size:13px}.md th,.md td{border:1px solid var(--line);padding:.2rem .5rem;text-align:left;vertical-align:top}.md th{background:var(--panel)}
+.msg:has(.md){white-space:normal}
+.chat-bar{display:flex;gap:.4rem;align-items:center;padding:0 .6rem .6rem}
+.chat-bar select{font-size:12px;padding:.2rem .35rem;max-width:9.5rem;min-width:0}
+.chat-bar select[hidden]{display:none}
+.meter{margin-left:auto;display:flex;flex-direction:column;gap:2px;min-width:7rem;font-size:11px;text-align:right}
+.meter-bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden}
+.meter-bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}
+.meter.warn .meter-bar i{background:#d9a21b}.meter.full .meter-bar i{background:#e5484d}
+#side-bar,#side-empty{padding:.6rem 1rem}
+#side-bar{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}#side-bar[hidden],#side-empty[hidden]{display:none}
+#side-empty{max-width:60rem}
+#drop{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:1fr}#drop>div[hidden]{display:none}
+.chat-head #chat-sideboard-label{margin-left:auto}.chat-head #chat-sideboard-label+label{margin-left:0}
+.chat-head #chat-sideboard-label[hidden]{display:none}
+.cardref{display:inline;padding:0;border:0;border-bottom:1px dotted currentColor;border-radius:0;background:none;color:var(--muted);font:inherit;cursor:pointer}
+.cardref:hover,.cardref:focus-visible{color:var(--accent);border-bottom-style:solid}
+.cardref.deck{color:var(--accent)}.cardref.sideboard{color:#d9a21b}.cardref.collection{color:#4fb477}
+.detail-image{position:relative}
+.detail-image .ind{z-index:1;position:absolute;bottom:4px;left:4px;background:#000c;color:#fff;border-radius:4px;padding:0 .3rem;font-size:11px}
+.detail-image .ind[hidden]{display:none}

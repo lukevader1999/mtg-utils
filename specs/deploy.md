@@ -29,6 +29,10 @@ Umgebungsvariablen als Standardwerte; CLI-Optionen haben Vorrang. Ohne Variablen
   (Tag-Daten laden), `CMD ["mtg-utils", "serve"]` in Exec-Form.
 - `.dockerignore`: `data/`, `.cache/`, `.venv/`, `tests/`, `.git/`. Persönliche Daten nie im Image.
 
+- **KI-Chat:** Das Image enthält Node und die Codex-CLI (Version fest, aus `node:22-slim`), `CODEX_HOME=/data/codex`,
+  `HOME=/home/app`. Die Anmeldung erfolgt einmal in der Oberfläche (Device-Code) und bleibt im Volume `/data`; `/data` enthält
+  damit Zugangsdaten (Backup entsprechend schützen). Ohne Anmeldung läuft alles andere unverändert.
+
 ## 5. CI (GitHub Actions)
 - Push/PR: `pytest`.
 - Git-Tag `vX.Y.Z`: Tests, dann Build `linux/amd64` und Push nach

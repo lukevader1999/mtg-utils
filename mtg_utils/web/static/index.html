@@ -16,6 +16,7 @@
   <a id="moxfield-update" class="button" href="https://moxfield.com/collection" target="_blank" rel="noopener" title="Moxfield-Collection öffnen: dort über „Export“ die CSV herunterladen">Collection bei Moxfield</a>
   <label class="button" title="Moxfield-Export (CSV) als neue Sammlung hochladen">Sammlung hochladen<input id="collection-file" type="file" accept=".csv" hidden></label>
   <span id="status" class="muted"></span>
+  <button id="chat-toggle" type="button" aria-pressed="false" title="KI-Chat zum Deck (Codex) rechts ein-/ausblenden">KI-Chat</button>
 </header>
 
 <section id="load" hidden>
@@ -32,7 +33,7 @@
 
 <nav id="sourcebar" hidden>
   <div class="seg" id="source-seg">
-    <button type="button" data-source="deck" title="Karten nach Tags: die des Decks oder Kandidaten aus deiner Sammlung">Tags</button><button type="button" data-source="cards" title="Deine Sammlung oder alle Karten eines Tags filtern und sortieren">Sammlung durchsuchen</button><button type="button" data-source="overview" title="Deck durchsuchen (z. B. legendäre Artefakte), Kategorien, Typen, Manakurve">Deck-Analyse</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC-Tipps</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button><button type="button" data-source="lands" title="Manabasis des Decks: Landanzahl, Manaquellen je Farbe, Dual-Land-Familien und Katalog mit Preisen">Land-Base</button>
+    <button type="button" data-source="deck" title="Karten nach Tags: die des Decks oder Kandidaten aus deiner Sammlung">Tags</button><button type="button" data-source="cards" title="Deine Sammlung oder alle Karten eines Tags filtern und sortieren">Sammlung durchsuchen</button><button type="button" data-source="overview" title="Deck durchsuchen (z. B. legendäre Artefakte), Kategorien, Typen, Manakurve">Deck-Analyse</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC-Tipps</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button><button type="button" data-source="sideboard" title="Sideboard dieses Decks: Karten, die mal im Deck waren oder noch hinein sollen (Binder-CSV aus Moxfield)">Sideboard</button><button type="button" data-source="lands" title="Manabasis des Decks: Landanzahl, Manaquellen je Farbe, Dual-Land-Familien und Katalog mit Preisen">Land-Base</button>
   </div>
   <div id="card-search-box">
     <input id="card-search" type="search" placeholder="Karte suchen, Tags ansehen …" autocomplete="off" aria-label="Karte suchen">
@@ -54,6 +55,18 @@
   <h2>Tag wählen</h2>
   <p class="muted">Quelle „alle Karten eines Tags“: Wähle einen Tag des Decks, oder öffne einen anderen über die Suche oben oder über die Tags einer Karte. „Deck“ und „Besitz“ filtern danach, was im Deck und in der Sammlung ist.</p>
   <div id="tag-hint-list"></div>
+</section>
+
+<div id="side-bar" hidden>
+  <span id="side-info" class="muted"></span>
+  <label class="button" title="Binder-CSV aus Moxfield wählen; ersetzt das bisherige Sideboard dieses Decks">CSV ersetzen<input id="side-file" type="file" accept=".csv,.txt" hidden></label>
+  <button id="side-clear" type="button">Leeren</button>
+</div>
+<section id="side-empty" hidden>
+  <h2>Sideboard</h2>
+  <p>Hier liegen Karten, die mal im Deck waren oder noch hinein sollen: Exportiere den Binder bei Moxfield als CSV und lege die Datei irgendwo auf der Seite ab (Ablagefläche „Als Sideboard“) oder wähle sie aus. Sie gilt nur für das gewählte Deck, ein neuer Import ersetzt die Liste.</p>
+  <label class="button">CSV wählen<input id="side-file-empty" type="file" accept=".csv,.txt" hidden></label>
+  <p class="muted">Das Sideboard zählt nicht in die Statistiken des Decks (Kurve, Kategorien, Mana). Der KI-Chat kann es mitlesen.</p>
 </section>
 
 <section id="loading" role="status" aria-live="polite" hidden>
@@ -236,17 +249,45 @@
 <div id="drop" hidden>
   <div data-drop="deck"><strong>Als Deck</strong><span class="muted">Moxfield-CSV oder Textliste</span></div>
   <div data-drop="collection"><strong>Als Sammlung</strong><span class="muted">Moxfield-Collection als CSV</span></div>
+  <div data-drop="sideboard"><strong>Als Sideboard</strong><span class="muted">Binder-CSV für das gewählte Deck</span></div>
 </div>
+<aside id="chat" hidden aria-label="KI-Chat">
+  <div id="chat-grip" tabindex="0" role="separator" aria-orientation="vertical" aria-label="Breite des Chats ändern (Pfeiltasten links/rechts)" title="Ziehen, um die Breite zu ändern"></div>
+  <div class="chat-head">
+    <strong>KI-Chat</strong><span class="muted">Codex</span>
+    <label id="chat-sideboard-label" class="muted" title="Sideboard dieses Decks mitschicken" hidden><input id="chat-sideboard" type="checkbox"> Sideboard</label>
+    <label id="chat-collection-label" class="muted" title="Karten der Sammlung (in der Farbidentität, nicht im Deck) mitschicken"><input id="chat-collection" type="checkbox"> Sammlung</label>
+    <button id="chat-clear" type="button" title="Verlauf dieses Decks löschen">Neu</button>
+    <button id="chat-logout" type="button" title="Bei Codex abmelden">Abmelden</button>
+    <button id="chat-close" type="button" aria-label="Chat schließen">×</button>
+  </div>
+  <div id="chat-auth" class="chat-pad"></div>
+  <div id="chat-main">
+    <div id="chat-log" aria-live="polite"></div>
+    <div class="chat-form">
+      <textarea id="chat-input" rows="3" placeholder="Frage zum Deck … (Enter sendet, Umschalt+Enter neue Zeile)"></textarea>
+      <button id="chat-send" type="button" class="primary">Senden</button>
+    </div>
+    <div class="chat-bar">
+      <select id="chat-model" aria-label="Modell" title="Modell"></select>
+      <select id="chat-effort" aria-label="Denkaufwand" title="Denkaufwand (mehr = gründlicher, aber langsamer)"></select>
+      <div id="chat-meter" class="meter" title="Geschätzte Füllung des Kontextfensters: Deck-Kontext, Verlauf und Entwurf (ohne Codex-eigene Anweisungen)">
+        <div class="meter-bar"><i></i></div><span class="muted"></span>
+      </div>
+    </div>
+  </div>
+</aside>
 <div id="preview" hidden><img alt=""></div>
 <dialog id="detail">
   <button type="button" class="close" id="detail-close" aria-label="Schließen">×</button>
   <div class="detail-body">
-    <div class="detail-image"><img alt=""><button type="button" id="flip" hidden>Rückseite</button></div>
+    <div class="detail-image"><img alt=""><span class="ind" id="detail-price" hidden></span><button type="button" id="flip" hidden>Rückseite</button></div>
     <div class="detail-info"><h2></h2><p class="muted type"></p><p><a target="_blank" rel="noopener">Bei Scryfall</a> · <a id="detail-mox" target="_blank" rel="noopener">In meiner Moxfield-Collection</a></p><div id="detail-extra"></div><div id="detail-tags"></div></div>
   </div>
 </dialog>
 <script src="/static/browse.js"></script>
 <script src="/static/lands.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/chat.js"></script>
 </body>
 </html>
