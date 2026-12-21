@@ -164,6 +164,7 @@ footer{padding:1rem;text-align:center;font-size:13px}
 .ld-help summary{cursor:pointer;padding:.2rem 0}
 .ld-help p{margin:.5rem 0}
 .ld-table{width:100%;border-collapse:collapse;margin-bottom:1rem}
+.ld-slots{table-layout:fixed}.ld-slots th:first-child{width:14rem}  /* gleiche Spalten in Paar-, Tripel- und Einzelfarben-Tabelle */
 .ld-table th,.ld-table td{padding:.35rem .6rem;border-top:1px solid var(--line);text-align:left;vertical-align:top}
 .ld-table thead th{font-size:12px;color:var(--muted);font-weight:600;border-top:none}
 .ld-table tbody th{font-weight:600;white-space:nowrap}
