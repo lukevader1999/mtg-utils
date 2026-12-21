@@ -6,11 +6,16 @@ on:
     tags: ["v*.*.*"]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -26,6 +31,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Tag must match pyproject version
         run: |
           version=$(python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
@@ -46,3 +53,73 @@ jobs:
           push: true
           tags: ghcr.io/lukevader1999/mtg-utils:${{ steps.version.outputs.number }}
       - run: echo "Digest ${{ steps.build.outputs.digest }}"
+
+  prod-image:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'lukevader1999/mtg-utils'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: mtg-utils-prod-image
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/lukevader1999/mtg-utils
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Smoke-test the image and promote it if still at the tip of main
+        shell: bash
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo '::error::Build did not return a valid image digest'
+            exit 1
+          fi
+          ref="$IMAGE@$DIGEST"
+          printf 'Commit: `%s`\n\nImage: `%s`\n\n' "$GITHUB_SHA" "$ref" >> "$GITHUB_STEP_SUMMARY"
+
+          cid=$(docker run --detach --network none "$ref")
+          trap 'docker rm --force --volumes "$cid" >/dev/null' EXIT
+          for ((attempt=0; attempt<90; attempt++)); do
+            status=$(docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid")
+            case "$status" in
+              'running healthy') break ;;
+              'running starting') sleep 2 ;;
+              *) break ;;
+            esac
+          done
+          if [[ "$status" != 'running healthy' ]]; then
+            docker logs "$cid" >&2 || true
+            echo "::error::Image failed the container health check ($status)"
+            exit 1
+          fi
+
+          main_ref=$(git ls-remote --exit-code origin refs/heads/main)
+          if [[ "$main_ref" != "$GITHUB_SHA"$'\trefs/heads/main' ]]; then
+            echo 'Promotion skipped: commit no longer at the tip of main.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          docker buildx imagetools create --prefer-index=false --tag "$IMAGE:prod" "$ref"
+          echo 'Promoted to `:prod`.' >> "$GITHUB_STEP_SUMMARY"
