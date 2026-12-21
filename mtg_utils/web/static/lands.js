@@ -13,6 +13,7 @@ const ld = {
   ds: { cards: [], tags: [] },  // Karten der Antwort mit `id` und `copies`, damit `grid`/`panel` sie darstellen können
 };
 const ldKey = () => (state.deck ? `${state.deck.id}:${state.deck.updated}` : "");
+const LD_SIZE_NAMES = { 1: "Einzelfarben", 2: "Farbpaare", 3: "Farbtripel" };
 const ldColorName = (colors) => [...colors].map((c) => LD_NAMES[c]).join("–");
 const ldFamily = (key) => ld.data.families.find((f) => f.key === key);
 
@@ -186,16 +187,16 @@ function ldDeckSection() {
   };
 
   const tables = [];
-  for (const size of [2, 3]) {
+  for (const size of [2, 3, 1]) {
     const families = shown.filter((f) => f.size === size);
     const slots = ldCombos(d.colors, size);
     if (!families.length) continue;
     if (!slots.length) {
-      tables.push(h("p", { class: "muted" }, `${size === 2 ? "Farbpaare" : "Farbtripel"}: Das Deck hat zu wenige Farben für ${families.map((f) => f.label).join(", ")}.`));
+      tables.push(h("p", { class: "muted" }, `${LD_SIZE_NAMES[size]}: Das Deck hat zu wenige Farben für ${families.map((f) => f.label).join(", ")}.`));
       continue;
     }
     tables.push(h("table", { class: "ld-table" },
-      h("thead", {}, h("tr", {}, h("th", {}, size === 2 ? "Familie" : "Familie (3 Farben)"),
+      h("thead", {}, h("tr", {}, h("th", {}, size === 2 ? "Familie" : `Familie (${size} ${size === 1 ? "Farbe" : "Farben"})`),
         slots.map((s) => h("th", { title: ldColorName(s) }, `${s}`)))),
       h("tbody", {}, families.map((f) => h("tr", {}, h("th", { scope: "row", title: f.condition }, f.label), slots.map((s) => cell(f, s)))))));
   }
