@@ -206,7 +206,7 @@ function ldDeckSection() {
       tables.push(h("p", { class: "muted" }, `${LD_SIZE_NAMES[size]}: Das Deck hat zu wenige Farben für ${families.map((f) => f.label).join(", ")}.`));
       continue;
     }
-    tables.push(h("table", { class: "ld-table" },
+    tables.push(h("table", { class: "ld-table ld-slots" },
       h("thead", {}, h("tr", {}, h("th", {}, size === 2 ? "Familie" : `Familie (${size} ${size === 1 ? "Farbe" : "Farben"})`),
         slots.map((s) => h("th", { title: ldColorName(s) }, `${s}`)))),
       h("tbody", {}, families.map((f) => h("tr", {}, h("th", { scope: "row", title: f.condition }, f.label), slots.map((s) => cell(f, s)))))));
@@ -235,11 +235,15 @@ function ldGapPanel() {
 // ----- Katalog nach Landfamilien -----
 function ldCatalog() {
   const d = ld.data, inDeck = new Set((d.deck?.cards || []).map((c) => c.name));
-  const rows = d.families.map((f) => ({ f, cards: d.cards.filter((c) => c.family === f.key && ldShown(c)) })).filter((r) => r.cards.length);
-  if (!rows.length) return h("p", { class: "muted" }, "Keine Karten für diese Filter.");
-  const body = rows.flatMap(({ f, cards }) => {
+  // nach Durchschnittspreis, günstigste Familie zuerst; Familien ohne Preis am Ende
+  const rows = d.families.map((f) => {
+    const cards = d.cards.filter((c) => c.family === f.key && ldShown(c));
     const prices = cards.map((c) => c.price).filter((p) => p != null);
-    const avg = prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : null;
+    return { f, cards, avg: prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : null };
+  }).filter((r) => r.cards.length)
+    .sort((a, b) => (a.avg == null) - (b.avg == null) || a.avg - b.avg || a.f.label.localeCompare(b.f.label));
+  if (!rows.length) return h("p", { class: "muted" }, "Keine Karten für diese Filter.");
+  const body = rows.flatMap(({ f, cards, avg }) => {
     const open = ld.open.has(f.key);
     const toggle = () => { if (open) ld.open.delete(f.key); else ld.open.add(f.key); renderLands(); };
     const row = h("tr", { tabindex: 0, role: "button", "aria-pressed": String(open), "aria-expanded": String(open), onclick: toggle,
