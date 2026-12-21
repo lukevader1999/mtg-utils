@@ -54,7 +54,9 @@ Auch hier gibt es keine Anmeldung, den Container nicht ins offene Netz stellen.
    aus dem Explorer/Finder auf die Seite ziehen, einen Namen vergeben. Beim Ziehen erscheinen zwei
    Flächen: „Als Deck“ und „Als Sammlung“. Nennt die Liste einen Druck (Textzeile `2x Wrath (C21) 263`
    oder die CSV-Spalten `Edition` und `Collector Number`), zeigen die Kartenbilder genau diesen Druck, sonst den
-   Standarddruck von Scryfall. Steht eine Karte in mehreren Drucken im Deck, gilt der erste.
+   Standarddruck von Scryfall. Auch der Preis ist dann der Cardmarket-Trend genau dieses Drucks, bei Foil
+   (CSV-Spalte `Foil`, Textliste `*F*`) der Foil-Preis (Plakette „F“); Foil-Karten haben einen Glanz auf dem Bild. Steht eine Karte in mehreren Drucken im Deck,
+   gilt der erste.
 2. Im Tab „Tags“ wählt der Umschalter über der Ansicht „Im Deck“ oder „In Sammlung, nicht im Deck“.
    Links einen Tag anklicken: rechts klappen seine Karten mit Bildern auf, nochmal klicken
    schließt ihn. Mehrere Tags können offen sein, jeder in einem eigenen Block. Der Regler
@@ -118,8 +120,8 @@ Auch hier gibt es keine Anmeldung, den Container nicht ins offene Netz stellen.
     Auch die Tags im Kartendialog führen hierher. Der Reiter „Tag: …“ bringt einen zurück. Beim ersten
     Mal fragt der Server die Karten bei Scryfall ab (große Tags wie Ramp: bis zu zwei Minuten), danach
     liegen sie 7 Tage in `.cache/web_oracles.json`.
-13. „Land-Base“ zeigt ganz oben die Landanzahl des Decks (gesamt, Basics, mehrfarbig, Fetchlands, farblos) und je Farbe die
-    Manaquellen mit Anteil und Aufschlüsselung nach Art (Basics, Shocklands, Checklands …; Fetchlands zählen nicht als
+13. „Land-Base“ zeigt ganz oben die Landanzahl des Decks (gesamt, Basics, mehrfarbig, Utility, Fetchlands, farblos; Mehrfarbig, Utility und Fetchlands stammen aus den Scryfall-Tags, ein Land kann in mehreren Gruppen stehen; die Erklärung dazu steht hinter „Wie wird gezählt?“ und ist zugeklappt) und je Farbe die
+    Manaquellen mit Anteil und Aufschlüsselung nach Art (Basics, Mehrfarbig, Utility; ein Land kann in mehreren stehen; Fetchlands zählen nicht als
     Quelle, ihre Reichweite steht extra). Darunter die Dual-Land-Tabelle: je Landfamilie (Shocklands, Checklands, Fetchlands,
     Triomes, Thriving-Länder …, nur Familien mit Karten im Deck), welche Farbpaare (Thriving-Länder: Einzelfarben)
     abgedeckt sind; die zweite, frei gewählte Farbe eines Thriving-Lands zählt als Quelle in allen Deckfarben. Die Paare ergeben sich aus der

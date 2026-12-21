@@ -139,7 +139,7 @@ class App:
             colors = api.build(deck["text"], self.index, self.lookup)["colors"]
         found = self.lookup(parsed.names.values())
         return {"id": deck["id"], "name": deck["name"], **api.lands_of_deck(
-            parsed, found, catalog, colors, source, api.printing_cards(deck["text"], self.print_lookup))}
+            parsed, found, catalog, colors, source, api.printing_cards(deck["text"], self.print_lookup), self.index, self._prices())}
 
     @staticmethod
     def _meta(deck: dict[str, Any]) -> dict[str, Any]:

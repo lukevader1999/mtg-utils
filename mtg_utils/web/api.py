@@ -47,18 +47,21 @@ PrintKey = tuple[str, str]
 PrintFetch = Callable[[list[PrintKey]], dict[PrintKey, dict[str, Any]]]
 
 
-def deck_printings(text: str) -> dict[str, PrintKey]:
-    """Druck (Set, Sammlernummer) je Karte (`match_key`), soweit das Deck ihn nennt.
+_FOIL_MARK = re.compile(r"\s\*[FE]\*\s*$", re.IGNORECASE)
 
-    Textliste: `3x Wrath (C21) 263`; Moxfield-CSV: Spalten `Edition` und `Collector Number`.
-    Steht dieselbe Karte in mehreren Drucken im Deck, gilt der erste.
+
+def deck_printings(text: str) -> dict[str, tuple[str, str, bool]]:
+    """`(Set, Sammlernummer, Foil)` je Karte (`match_key`), soweit das Deck den Druck nennt.
+
+    Textliste: `3x Wrath (C21) 263 *F*` (`*F*` Foil, `*E*` Etched); Moxfield-CSV: Spalten `Edition`,
+    `Collector Number` und `Foil`. Steht dieselbe Karte in mehreren Drucken im Deck, gilt der erste.
     """
-    found: dict[str, PrintKey] = {}
+    found: dict[str, tuple[str, str, bool]] = {}
     first = next((line for line in text.splitlines() if line.strip()), "")
     if collection_config.MOXFIELD_COUNT in first and collection_config.MOXFIELD_NAME in first:
         for row in moxfield.parse_rows(text, include_proxies=True):
             if row.set and row.number:
-                found.setdefault(match_key(row.name), (row.set, row.number.strip().lower()))
+                found.setdefault(match_key(row.name), (row.set, row.number.strip().lower(), bool(row.finish)))
         return found
     for line in text.splitlines():
         line = line.strip()
@@ -67,12 +70,13 @@ def deck_printings(text: str) -> dict[str, PrintKey]:
         printing = _PRINTING_PARTS.search(line)
         match = _LINE.match(_PRINTING.sub("", line))
         if printing and printing.group(2) and match:
-            found.setdefault(match_key(match.group(2)), (printing.group(1).lower(), printing.group(2).lower()))
+            found.setdefault(match_key(match.group(2)), (
+                printing.group(1).lower(), printing.group(2).lower(), bool(_FOIL_MARK.search(line))))
     return found
 
 
 def printing_cards(text: str, print_lookup: PrintFetch | None) -> dict[str, dict[str, Any]]:
-    """Karten der im Deck genannten Drucke, je Karte (`match_key`); leer, wenn nichts zu holen ist.
+    """Karten der im Deck genannten Drucke, je Karte (`match_key`), mit `foil`; leer, wenn nichts zu holen ist.
 
     Ein Fehler bei Scryfall lässt die Bilder des Standarddrucks stehen, er bricht das Deck nicht ab.
     """
@@ -80,10 +84,10 @@ def printing_cards(text: str, print_lookup: PrintFetch | None) -> dict[str, dict
     if not wanted or print_lookup is None:
         return {}
     try:
-        got = print_lookup(list(dict.fromkeys(wanted.values())))
+        got = print_lookup(list(dict.fromkeys((s, n) for s, n, _ in wanted.values())))
     except MtgUtilsError:
         return {}
-    return {key: got[printing] for key, printing in wanted.items() if printing in got}
+    return {key: {**got[(s, n)], "foil": foil} for key, (s, n, foil) in wanted.items() if (s, n) in got}
 
 
 def build(
@@ -130,10 +134,26 @@ def card_info(card: Card, index: TagIndex) -> dict[str, Any]:
     return {**card_json(card), "direct": listed(own), "inherited": listed(everything - own)}
 
 
-def _printed(entry: dict[str, Any], printed: dict[str, Any] | None) -> dict[str, Any]:
-    """Bilder des Drucks aus dem Deck statt der Standardbilder (ohne Druck bleibt `entry` unverändert)."""
-    if printed and printed.get("images"):
+def _printed(
+    entry: dict[str, Any], printed: dict[str, Any] | None, prices: tuple[Catalog, PriceGuide] | None = None,
+) -> dict[str, Any]:
+    """Bilder und Preis des Drucks aus dem Deck statt der Standardwerte (ohne Druck bleibt `entry` unverändert).
+
+    Der Preis ist der Cardmarket-Trend genau dieses Drucks, bei Foil der Foil-Trend (`null`, wenn es dafür
+    keinen gibt). Kennt der Druck keine `cardmarket_id`, bleibt der günstigste Preis über alle Drucke.
+    """
+    if not printed:
+        return entry
+    if printed.get("images"):
         entry["images"], entry["images_back"] = printed["images"], printed.get("images_back")
+    if printed.get("foil"):
+        entry["foil"] = True
+    if prices and printed.get("cardmarket_id"):
+        product = prices[1].prices.get(int(printed["cardmarket_id"]))
+        if product is not None:
+            entry["price"] = _money(product.trend_foil if printed.get("foil") else product.trend)
+        else:
+            entry["price"] = None
     return entry
 
 
@@ -155,7 +175,7 @@ def assemble(
         number = len(cards)
         entry = {"id": number, "copies": amount, **card_json(card),
                  "price": _cheapest(card.name, *prices) if prices else None}
-        cards.append(_printed(entry, (printings or {}).get(key)))
+        cards.append(_printed(entry, (printings or {}).get(key), prices))
         own = index.tags_of(card.oracle_id)
         if not own:
             untagged.append(number)
@@ -381,10 +401,13 @@ def build_lands(
 def lands_of_deck(
     deck: Collection, found: dict[str, Card], catalog: list[land_catalog.LandCard],
     colors: str, colors_source: str, printings: dict[str, dict[str, Any]] | None = None,
+    index: TagIndex | None = None, prices: tuple[Catalog, PriceGuide] | None = None,
 ) -> dict[str, Any]:
     """Länder des Decks: Familie und Farben (soweit im Katalog), Landanzahl und Manaquellen je Farbe.
 
-    Fetchlands zählen nicht als Quelle, sie erzeugen selbst kein Mana.
+    Fetchlands zählen nicht als Quelle, sie erzeugen selbst kein Mana. Mit `index` stammen die
+    Überblicks-Kategorien (`fixing`, `utility`, `fetch`) aus den Scryfall-Tags (`lands.categories`).
+    Mit `prices` trägt jedes Land (auch Basics und Länder ohne Familie) seinen kleinsten Cardmarket-Trend (`price`).
     """
     known = {match_key(land.card.name): land for land in catalog}
     sources = dict.fromkeys(land_catalog.WUBRG, 0)
@@ -406,10 +429,14 @@ def lands_of_deck(
                 sources[color] += amount
         kind = land.family if land else "basic" if card and card.type_line.startswith("Basic") else land_catalog.OTHER
         shown = land.card if land else card
+        slugs = frozenset(t.slug for t in index.tags_of(shown.oracle_id, include_ancestors=True)) \
+            if index and shown and shown.oracle_id else None
         every.append(_printed({**(card_json(shown) if shown else {"name": name}), "copies": amount, "kind": kind,
                                "produced": "".join(c for c in produced if c in sources),
-                               "reach": land.colors if land and land.family == "fetch" else ""},
-                              (printings or {}).get(key)))
+                               "reach": land.colors if land and land.family == "fetch" else "",
+                               "price": _cheapest(shown.name if shown else name, *prices) if prices else None,
+                               **land_catalog.categories(kind, "".join(c for c in produced if c in sources), slugs)},
+                              (printings or {}).get(key), prices))
         if land is not None and land.family != land_catalog.OTHER:
             listed.append({"name": land.card.name, "copies": amount, "family": land.family, "colors": land.colors})
     listed.sort(key=lambda c: (c["family"], c["colors"], c["name"]))

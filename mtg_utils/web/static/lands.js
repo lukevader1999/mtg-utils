@@ -9,6 +9,7 @@ const ld = {
   open: new Set(),    // aufgeklappte Familien im Katalog
   gap: null,          // angeklickte Lücke {family, colors}
   sel: null,          // angeklickte Kategorie der Quellen-Übersicht (nur eine zugleich)
+  help: false,        // Erklärung der Quellen und Kategorien aufgeklappt
   extra: new Set(),   // zusätzlich eingeblendete Familien der Deck-Tabelle
   ds: { cards: [], tags: [] },  // Karten der Antwort mit `id` und `copies`, damit `grid`/`panel` sie darstellen können
 };
@@ -91,6 +92,8 @@ function ldFillToolbar() {
 const ldFits = (c) => (!ld.format || !ld.data.legality_known || !c.legal || c.legal.includes(ld.format))
   && (ld.budget === "" || (c.price != null && c.price <= Number(ld.budget)));
 const ldShown = (c) => ldFits(c) && (!ld.pair || c.colors === ld.pair) && (!ld.family || c.family === ld.family);
+// Plakette der Länder im Deck: günstigster Cardmarket-Trend (vom Server, auch für Basics und Länder ohne Familie)
+const ldPrice = (c) => (c.price != null ? eur(c.price) + (c.foil ? " F" : "") : "");
 const ldByPrice = (a, b) => (a.price == null) - (b.price == null) || a.price - b.price || a.name.localeCompare(b.name);
 
 function renderLands() {
@@ -109,8 +112,12 @@ function renderLands() {
 }
 
 // ----- Landanzahl und Manaquellen je Farbe (zentral oben) -----
-const LD_KIND_BASIC = "Basic Lands", LD_KIND_OTHER = "Sonstige Länder";
-const ldKindLabel = (k) => (k === "basic" ? LD_KIND_BASIC : k === "other" ? LD_KIND_OTHER : ldFamily(k)?.label ?? k);
+// Wenige Gruppen statt einer je Landfamilie; `fixing`, `utility` und `fetch` kommen vom Server (Scryfall-Tags) und dürfen sich überschneiden
+const LD_GROUPS = { basic: "Basic Lands", fixing: "Mehrfarbig", utility: "Utility", other: "Sonstige Länder" };
+const ldGroups = (c) => {
+  const g = c.kind === "basic" ? ["basic"] : ["fixing", "utility"].filter((k) => c[k]);
+  return g.length ? g : ["other"];
+};
 
 function ldManaSection() {
   const d = ld.data.deck;
@@ -123,11 +130,12 @@ function ldManaSection() {
     return h("button", { type: "button", class: "chip", "aria-pressed": String(ld.sel === key), ...props,
       onclick: () => { ld.sel = ld.sel === key ? null : key; renderLands(); } }, label);
   };
-  const multi = all.filter((c) => c.produced.length > 1);
-  const fetches = all.filter((c) => c.kind === "fetch");
+  const multi = all.filter((c) => c.fixing);
+  const fetches = all.filter((c) => c.fetch);  // Tag „fetchland“ (auch Evolving Wilds, Landscapes)
+  const colorFetches = all.filter((c) => c.kind === "fetch");  // nur sie nennen eine Reichweite
   const summary = [
     ["Länder gesamt", all], ["Basic Lands", all.filter((c) => c.kind === "basic")], ["Mehrfarbig", multi],
-    ["Einfarbig (ohne Basics)", all.filter((c) => c.produced.length === 1 && c.kind !== "basic")],
+    ["Utility", all.filter((c) => c.utility)],
     ["Fetchlands", fetches], ["Nur farbloses Mana", all.filter((c) => !c.produced && c.kind !== "fetch")],
   ].map(([title, rows]) => pick(`sum:${title}`, title, rows, `${title}: ${count(rows)}`));
   const colors = [...new Set([...d.colors, ...Object.keys(d.sources).filter((c) => d.sources[c] > 0)])]
@@ -135,27 +143,30 @@ function ldManaSection() {
   const rows = colors.map((color) => {
     const lands = all.filter((c) => c.produced.includes(color));
     const byKind = new Map();
-    for (const c of lands) byKind.set(c.kind, [...(byKind.get(c.kind) || []), c]);
+    for (const c of lands) for (const g of ldGroups(c)) byKind.set(g, [...(byKind.get(g) || []), c]);
     const kinds = [...byKind].sort((a, b) => count(b[1]) - count(a[1]));
     const n = d.sources[color];
-    const reach = fetches.filter((c) => c.reach.includes(color));
+    const reach = colorFetches.filter((c) => c.reach.includes(color));
     return h("div", { class: "ld-color" },
       h("span", { class: "ld-cname" }, LD_NAMES[color]),
       h("div", { class: "track", title: `${n} von ${total} Ländern` }, h("div", { class: "fill", style: `width:${total ? n / total * 100 : 0}%` })),
       h("span", { class: "n" }, n), h("span", { class: "muted" }, total ? `${Math.round(n / total * 100)} %` : ""),
-      h("span", { class: "ld-kinds" }, kinds.map(([k, rs]) => pick(`${color}:${k}`, `${ldKindLabel(k)} · ${LD_NAMES[color]}`, rs)),
+      h("span", { class: "ld-kinds" }, kinds.map(([k, rs]) => pick(`${color}:${k}`, `${LD_GROUPS[k]} · ${LD_NAMES[color]}`, rs)),
         reach.length ? pick(`${color}:reach`, `Fetchlands mit ${LD_NAMES[color]}`, reach, `+${count(reach)} über Fetchlands`,
           { title: "Fetchlands holen ein Land dieser Farbe, zählen aber nicht als direkte Quelle" }) : null));
   });
   const sel = groups.get(ld.sel);
   const detail = sel ? [panel(sel.title, sel.rows.slice().sort((a, b) => a.name.localeCompare(b.name))
-    .map((c) => ({ id: c.id, direct: true, badge: c.produced || "farblos", inDeck: false, mark: "" })), null, true,
+    .map((c) => ({ id: c.id, direct: true, badge: ldPrice(c), inDeck: false, mark: "" })), null, true,
     () => { ld.sel = null; renderLands(); })] : [];
   return [h("h3", {}, `Landanzahl und Manaquellen (${total} Länder)`),
     h("div", { class: "chips ld-summary" }, summary),
     rows.length ? h("div", { class: "ld-colors" }, rows) : h("p", { class: "muted" }, "Das Deck hat keine Farben."),
     ...detail,
-    h("p", { class: "muted" }, "Quellen: Länder des Decks, die die Farbe erzeugen (ein Dual-Land zählt bei beiden Farben). Fetchlands zählen nicht als direkte Quellen, ihre Reichweite steht extra. Eine Kategorie anklicken zeigt ihre Länder (immer nur eine).")];
+    h("details", { class: "muted ld-help", open: ld.help, ontoggle: (e) => { ld.help = e.target.open; } },
+      h("summary", {}, "Wie wird gezählt? Quellen und Kategorien"),
+      h("p", {}, "Quellen: Länder des Decks, die die Farbe erzeugen (ein Dual-Land zählt bei beiden Farben). Fetchlands zählen nicht als direkte Quellen, ihre Reichweite steht extra. Eine Kategorie anklicken zeigt ihre Länder (immer nur eine)."),
+      h("p", {}, "Kategorien kommen aus den Scryfall-Tags und dürfen sich überschneiden. Mehrfarbig: Dual-, Rainbow-, Tri-, Filter- und Farbwahl-Länder (Tags dual-land, rainbow-land, triland, color-choose-land, filterland). Utility: Tag utility-land, auch bei Karten einer Dual-Land-Familie (z. B. Gainlands, Surveil-Länder). Fetchlands: Tag fetchland, auch Evolving Wilds und Landscapes. Nur farbloses Mana: das Land erzeugt keine Farbe. Ohne Tags für die Karte entscheiden Familie und Manafarben."))];
 }
 
 // ----- Dual-Lands des Decks -----
@@ -257,7 +268,7 @@ function landDetail(card) {
   const inDeck = d?.deck?.cards.find((c) => c.name === card.name);
   const formats = card.legal ? d.formats.filter((f) => card.legal.includes(f.key)).map((f) => f.label) : null;
   const lines = [family && `${family.label}: ${family.condition}`,
-    card.colors ? `Farben: ${ldColorName(card.colors)} (${card.colors})` : (card.price === undefined ? "Erzeugt nur farbloses Mana." : null),
+    card.colors ? `Farben: ${ldColorName(card.colors)} (${card.colors})` : (card.produced === "" ? "Erzeugt nur farbloses Mana." : null),
     card.price === undefined ? null : card.price != null ? `Cardmarket-Trend (günstigster Druck): ${eur(card.price)}` : "Kein Cardmarket-Preis bekannt.",
     formats && (formats.length ? `Spielbar in: ${formats.join(", ")}` : "In keinem der gelisteten Formate spielbar."),
     inDeck && `Im Deck: ${inDeck.copies}×`];
