@@ -48,7 +48,7 @@ class CardLookup:
             entries = json.loads(self._path.read_text(encoding="utf-8"))  # type: ignore[union-attr]
             now = time.time()
             for key, entry in entries.items():
-                if now - entry["saved"] < self._max_age:
+                if now - entry["saved"] < self._max_age and "oracle_text" in entry["card"]:  # ältere ohne Regeltext neu holen
                     self._known[key] = Card(**entry["card"])
                     self._saved[key] = entry["saved"]
         except (OSError, ValueError, KeyError, TypeError, AttributeError):

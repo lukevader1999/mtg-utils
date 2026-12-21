@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from .. import cards as card_search
+from .. import chat as chat_cli
 from .. import deck_search
 from ..cards import Card
 from .. import edhrec as edhrec_source
@@ -21,7 +22,7 @@ from ..prices.catalog import Catalog
 from ..prices.models import PriceGuide
 from ..sets import SetStore, check_code, check_filter
 from ..tags.index import TagIndex
-from . import api, browse, config
+from . import api, browse, chat_context, config
 from .api import Fetch
 from .store import Store
 
@@ -95,8 +96,10 @@ class App:
         card_index: Any = None,
         lands: LandSource | None = None,
         search: Callable[[Iterable[str], str], list[str]] = deck_search.matching_names,
+        chat: chat_cli.Chat | None = None,
     ) -> None:
         self.search = search
+        self.chat = chat if chat is not None else chat_cli.Chat()
         self.card_index, self.lands = card_index, lands
         self.print_lookup, self.oracle_lookup, self.catalog = print_lookup, oracle_lookup, catalog
         self.collection_rows = getattr(collection, "rows", None)
@@ -134,15 +137,72 @@ class App:
             parsed, found, catalog, colors, source, api.printing_cards(deck["text"], self.print_lookup), self.index, self._prices())}
 
     @staticmethod
+    def _sideboard_count(deck: dict[str, Any]) -> int:
+        """Anzahl Karten der Sideboard-Liste des Decks (0 ohne Sideboard)."""
+        text = deck.get("sideboard") or ""
+        try:
+            return sum(api.parse_deck(text).counts.values()) if text.strip() else 0
+        except MtgUtilsError:
+            return 0
+
+    @staticmethod
     def _meta(deck: dict[str, Any]) -> dict[str, Any]:
         custom = deck.get("categories")
         categories = [dict(c) for c in config.DEFAULT_CATEGORIES] if custom is None else custom
         return {
             **{k: deck[k] for k in ("id", "name", "updated", "blacklist")},
             "commander": deck.get("commander"),
+            "sideboard": App._sideboard_count(deck),
             "categories": categories,
             "customized": custom is not None,
         }
+
+    def _chat_context(self, deck: dict[str, Any], view: Any, with_collection: bool, with_sideboard: bool = False) -> str:
+        """Alles, was die Oberfläche über das Deck weiß, als Text für die KI."""
+        data = self._build(deck["text"])
+        parsed = api.parse_deck(deck["text"])
+        found = self.lookup(parsed.names.values())
+        commander = None
+        if deck.get("commander"):
+            try:
+                commander = self.named(deck["commander"].casefold())
+            except MtgUtilsError:
+                pass  # ohne Commander-Karte bleibt der Name
+        meta = self._meta(deck)
+        custom = self.store.blacklist()
+        hidden = [*(deck_config.DEFAULT_BLACKLIST if custom is None else custom), *deck.get("blacklist", [])]
+        extra = None
+        if with_collection and self.collection:
+            owned = self.collection()[1]
+            extra = api.build_candidates(owned, deck["text"], self.index, self.lookup)["cards"]
+        side = None
+        if with_sideboard and (deck.get("sideboard") or "").strip():
+            side_data = self._build(deck["sideboard"])
+            side = (side_data, self.lookup(api.parse_deck(deck["sideboard"]).names.values()))
+        return chat_context.deck_context(
+            deck, data, found, meta["categories"], hidden, chat_context.clean_view(view), commander, extra, side)
+
+    def _chat_prompt(self, body: Any) -> tuple[str, dict[str, Any]]:
+        """(Prompt, Größe) für die Anfrage; die Größe ist eine Schätzung in Tokens samt Kontextfenster des Modells."""
+        if not isinstance(body, dict):
+            raise HttpError(400, "Erwartet wird ein Objekt.")
+        messages = chat_cli.check_messages(body.get("messages"))
+        deck_id = body.get("deck")
+        deck = self.store.get_deck(deck_id) if isinstance(deck_id, str) else None
+        if deck is None:
+            raise HttpError(404, "Deck nicht gefunden.")
+        available = self.chat.models()
+        model, effort = chat_cli.check_choice(available, body.get("model"), body.get("effort"))
+        context = self._chat_context(deck, body.get("view"), body.get("collection") is True, body.get("sideboard") is True)
+        prompt = chat_cli.build_prompt(context, messages)
+        entry = next((m for m in available if m["slug"] == model), available[0] if available else None)
+        size = {"tokens": chat_cli.estimate_tokens(prompt), "window": entry["context_window"] if entry else 0,
+                "model": model, "effort": effort}
+        return prompt, size
+
+    def _chat_answer(self, body: Any) -> str:
+        prompt, size = self._chat_prompt(body)
+        return self.chat.ask(prompt, size["model"], size["effort"])
 
     def handle(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
         url = urlsplit(path)
@@ -197,6 +257,19 @@ class App:
                         if len(value) > config.MAX_NAME_LENGTH:
                             raise HttpError(400, "Commander-Name zu lang.")
                         fields["commander"] = value or None
+                    if isinstance(body, dict) and "sideboard" in body:
+                        value = body["sideboard"]
+                        if value is not None and not isinstance(value, str):
+                            raise HttpError(400, "Sideboard muss Text sein.")
+                        if value and value.strip():
+                            if value.lstrip().startswith('"') and not api.is_moxfield_csv(value):
+                                raise MtgUtilsError("Das ist keine Moxfield-CSV (Spalten Count und Name fehlen).")
+                            parsed = api.parse_deck(value)
+                            if not parsed.counts:
+                                raise MtgUtilsError("Das Sideboard enthält keine Karten.")
+                            if len(parsed.counts) > config.MAX_CARDS:
+                                raise MtgUtilsError(f"Zu viele Karten im Sideboard (höchstens {config.MAX_CARDS}).")
+                        fields["sideboard"] = value if value and value.strip() else None
                     if isinstance(body, dict) and "categories" in body:
                         value = body["categories"]
                         fields["categories"] = None if value is None else _categories(value)
@@ -218,6 +291,28 @@ class App:
                 restrict = query.get("all") != ["1"]
                 result = api.build_candidates(owned, deck["text"], self.index, self.lookup, restrict, self._prices())
                 return 200, {**result, "source": name, "restricted": restrict}
+            case ["chat"]:
+                if method == "GET":
+                    return 200, self.chat.status()
+                if method == "POST":
+                    return 200, {"answer": self._chat_answer(body)}
+            case ["chat", "context"] if method == "POST":
+                return 200, self._chat_prompt(body)[1]
+            case ["chat", "login"]:
+                if method == "POST":
+                    return 200, self.chat.login.start()
+                if method == "DELETE":
+                    self.chat.login.cancel()
+                    return 200, self.chat.login.snapshot()
+            case ["chat", "logout"] if method == "POST":
+                self.chat.logout()
+                return 200, self.chat.status()
+            case ["decks", deck_id, "sideboard"] if method == "GET":
+                deck = self.store.get_deck(deck_id)
+                if deck is None:
+                    raise HttpError(404, "Deck nicht gefunden.")
+                text = deck.get("sideboard") or ""
+                return 200, {"count": self._sideboard_count(deck), "data": self._build(text) if text.strip() else None}
             case ["decks", deck_id, "search"] if method == "GET":
                 deck = self.store.get_deck(deck_id)
                 if deck is None:
@@ -350,7 +445,9 @@ class App:
                     text = (query.get("name") or [""])[0].strip()
                     if not text or len(text) > config.MAX_NAME_LENGTH:
                         raise HttpError(400, "Bitte einen Kartennamen angeben.")
-                    return 200, api.card_info(self.named(text.casefold()), self.index)
+                    info = api.card_info(self.named(text.casefold()), self.index)
+                    prices = self._prices()  # ohne Preise bleibt die Karte nutzbar
+                    return 200, {**info, "price": api._cheapest(info["name"], *prices) if prices else None}
             case ["blacklist"]:
                 if method == "GET":
                     custom = self.store.blacklist()

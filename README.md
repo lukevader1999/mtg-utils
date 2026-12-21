@@ -46,6 +46,8 @@ Dann `http://localhost:8000/` öffnen. Die CI veröffentlicht Images unter
 `ghcr.io/lukevader1999/mtg-utils` (Tag `vX.Y.Z` je Release, passend zur Version in `pyproject.toml`).
 Einstellungen per Umgebungsvariable statt Kommandozeile: `MTG_UTILS_DATA_DIR`, `MTG_UTILS_CACHE_DIR`,
 `MTG_UTILS_HOST` (im Image `0.0.0.0`) und `MTG_UTILS_PORT`. Der Healthcheck fragt `/healthz` ab.
+Der KI-Chat (Reiter-übergreifendes Panel rechts) nutzt die im Image enthaltene Codex-CLI; die Anmeldung mit
+dem ChatGPT-Konto erfolgt einmal im Panel und bleibt in `/data/codex` erhalten. Lokal genügt `npm install -g @openai/codex`.
 Auch hier gibt es keine Anmeldung, den Container nicht ins offene Netz stellen.
 
 ## Bedienung

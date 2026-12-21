@@ -692,3 +692,140 @@ def test_deck_search_chunks_and_not_found():
     assert deck_search.matching_names(names, "  ", delay=0, request=request) == []
     with pytest.raises(MtgUtilsError):
         deck_search.check_query("x" * 400)
+
+
+# ---------- KI-Chat ----------
+from mtg_utils import chat as chat_cli  # noqa: E402
+
+
+def _chat_app(index, store, answers):
+    prompts = []
+
+    def ask(prompt, model="", effort=""):
+        prompts.append(prompt)
+        return answers.pop(0)
+
+    fake = chat_cli.Chat(ask_fn=ask, installed=lambda: True, logged_in_fn=lambda: True, logout_fn=lambda: None)
+
+    def fetch(names):
+        found = fake_fetch(names)
+        return {k: replace(c, oracle_text="Destroy all creatures.") for k, c in found.items()}
+
+    return App(index, fetch, store, chat=fake), prompts
+
+
+def test_chat_answer_gets_deck_context(index, store):
+    app, prompts = _chat_app(index, store, ["Ja, Wrath passt."])
+    deck = app.handle("POST", "/api/decks", {"name": "Test", "text": CSV})[1]
+    body = {"deck": deck["id"], "messages": [{"role": "user", "text": "Passt Wrath?"}],
+            "view": {"tab": "overview", "open": ["direct:removal"]}}
+    assert app.handle("POST", "/api/chat", body) == (200, {"answer": "Ja, Wrath passt."})
+    prompt = prompts[0]
+    assert "[[Sol Ring]]" in prompt and "Deck „Test“" in prompt and "2 Wrath" in prompt and "Destroy all creatures." in prompt
+    assert "Deck-Analyse" in prompt and "direct:removal" in prompt and prompt.rstrip().endswith("Passt Wrath?")
+
+
+def test_chat_history_and_validation(index, store):
+    app, prompts = _chat_app(index, store, ["B"])
+    deck = app.handle("POST", "/api/decks", {"name": "T", "text": CSV})[1]
+    history = [{"role": "user", "text": "A?"}, {"role": "assistant", "text": "Erste Antwort"},
+               {"role": "user", "text": "Und weiter?"}]
+    assert app.handle("POST", "/api/chat", {"deck": deck["id"], "messages": history})[0] == 200
+    assert "Du: Erste Antwort" in prompts[0]
+    for bad in ([], [{"role": "assistant", "text": "x"}], [{"role": "user", "text": " "}], "x"):
+        assert app.handle("POST", "/api/chat", {"deck": deck["id"], "messages": bad})[0] == 400
+    assert app.handle("POST", "/api/chat", {"deck": "0" * 12, "messages": history})[0] == 404
+
+
+def test_chat_status_and_missing_cli(index, store):
+    app, _ = _chat_app(index, store, [])
+    assert app.handle("GET", "/api/chat")[1]["logged_in"] is True
+    app.chat._installed = lambda: False
+    status = app.handle("GET", "/api/chat")[1]
+    assert status["installed"] is False and status["logged_in"] is False
+
+
+def test_login_parses_device_code(monkeypatch):
+    class FakeProcess:
+        returncode = 0
+        stdout = iter(["\x1b[94mWelcome\x1b[0m\n", "1. Open https://auth.openai.com/codex/device\n",
+                       "2. Enter this one-time code (expires in 15 minutes)\n", "   \x1b[94mEXL8-JOLW1\x1b[0m\n"])
+        def wait(self): return 0
+        def poll(self): return 0
+        def kill(self): pass
+
+    monkeypatch.setattr(chat_cli, "executable", lambda: "codex")
+    monkeypatch.setattr(chat_cli.subprocess, "Popen", lambda *a, **k: FakeProcess())
+    info = chat_cli.Login().start()
+    assert info["url"] == "https://auth.openai.com/codex/device" and info["code"] == "EXL8-JOLW1"
+
+
+MODELS = [{"slug": "m-big", "label": "Big", "context_window": 500000, "efforts": ["low", "high"], "default_effort": "low"},
+          {"slug": "m-small", "label": "Small", "context_window": 1000, "efforts": ["low"], "default_effort": "low"}]
+
+
+def _model_app(index, store):
+    calls = []
+    fake = chat_cli.Chat(ask_fn=lambda prompt, model="", effort="": calls.append((model, effort)) or "ok",
+                         installed=lambda: True, logged_in_fn=lambda: True, logout_fn=lambda: None,
+                         models_fn=lambda: MODELS)
+    return App(index, fake_fetch, store, chat=fake), calls
+
+
+def test_chat_models_and_context_size(index, store):
+    app, calls = _model_app(index, store)
+    assert [m["slug"] for m in app.handle("GET", "/api/chat")[1]["models"]] == ["m-big", "m-small"]
+    deck = app.handle("POST", "/api/decks", {"name": "T", "text": CSV})[1]
+    body = {"deck": deck["id"], "messages": [{"role": "user", "text": "Hi"}], "model": "m-small", "effort": "low"}
+    size = app.handle("POST", "/api/chat/context", body)[1]
+    assert size["window"] == 1000 and size["tokens"] > 50 and size["model"] == "m-small"
+    assert app.handle("POST", "/api/chat/context", {**body, "model": "", "effort": ""})[1]["window"] == 500000
+    assert app.handle("POST", "/api/chat", body) == (200, {"answer": "ok"}) and calls == [("m-small", "low")]
+
+
+def test_chat_rejects_unknown_choice(index, store):
+    app, calls = _model_app(index, store)
+    deck = app.handle("POST", "/api/decks", {"name": "T", "text": CSV})[1]
+    body = {"deck": deck["id"], "messages": [{"role": "user", "text": "Hi"}]}
+    assert app.handle("POST", "/api/chat", {**body, "model": "--evil"})[0] == 400
+    assert app.handle("POST", "/api/chat", {**body, "model": "m-small", "effort": "high"})[0] == 400
+    assert app.handle("POST", "/api/chat", {**body, "effort": "low"})[0] == 400  # Aufwand ohne Modell
+    assert calls == []
+
+
+SIDE_CSV = '"Count","Name","Edition","Collector Number"\n"1","Pyroclasm","a25","1"\n"2","Wrath","a25","2"\n'
+
+
+def test_sideboard_import_and_view(app):
+    deck = app.handle("POST", "/api/decks", {"name": "T", "text": CSV})[1]
+    assert deck["sideboard"] == 0
+    assert app.handle("GET", f"/api/decks/{deck['id']}/sideboard")[1] == {"count": 0, "data": None}
+    status, saved = app.handle("PUT", f"/api/decks/{deck['id']}", {"sideboard": SIDE_CSV})
+    assert status == 200 and saved["sideboard"] == 3
+    side = app.handle("GET", f"/api/decks/{deck['id']}/sideboard")[1]
+    assert side["count"] == 3 and side["data"]["total"] == 3 and {c["name"] for c in side["data"]["cards"]} == {"Pyroclasm", "Wrath"}
+    assert app.handle("GET", f"/api/decks/{deck['id']}")[1]["sideboard"] == 3  # bleibt am Deck, Hauptdeck unverändert
+    assert app.handle("GET", f"/api/decks/{deck['id']}")[1]["data"]["total"] == 4
+    assert app.handle("PUT", f"/api/decks/{deck['id']}", {"sideboard": None})[1]["sideboard"] == 0
+    assert app.handle("GET", f"/api/decks/{deck['id']}/sideboard")[1]["data"] is None
+
+
+def test_sideboard_validation(app):
+    deck = app.handle("POST", "/api/decks", {"name": "T", "text": CSV})[1]
+    url = f"/api/decks/{deck['id']}"
+    assert app.handle("PUT", url, {"sideboard": 5})[0] == 400
+    assert app.handle("PUT", url, {"sideboard": '"Foo","Bar"\n"1","x"\n'})[0] == 400  # keine Moxfield-Spalten
+    assert app.handle("PUT", url, {"sideboard": "// nur Kommentar"})[0] == 400
+    assert app.handle("GET", url)[1]["sideboard"] == 0
+    assert app.handle("GET", "/api/decks/000000000000/sideboard")[0] == 404
+
+
+def test_chat_context_with_sideboard(index, store):
+    app, prompts = _chat_app(index, store, ["a", "b"])
+    deck = app.handle("POST", "/api/decks", {"name": "T", "text": CSV})[1]
+    app.handle("PUT", f"/api/decks/{deck['id']}", {"sideboard": "1 Pyroclasm\n1 Plains"})
+    body = {"deck": deck["id"], "messages": [{"role": "user", "text": "Hi"}]}
+    app.handle("POST", "/api/chat", {**body, "sideboard": True})
+    assert "Sideboard (2 Karten" in prompts[0] and "1 Pyroclasm [auch im Deck]" in prompts[0]
+    app.handle("POST", "/api/chat", body)
+    assert "Sideboard" not in prompts[1]

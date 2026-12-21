@@ -82,6 +82,11 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
 | `GET /api/sets/<code>/treatments[?owned=1][&refresh=1][&q=<filter>]` | Alle Drucke des Sets (jede Variante einzeln) im Format von `data` (`cards`, je Karte `copies` = 1) mit `number`, `rarity`, `treatments` (Schlüssel), `finishes`, `price`, `price_foil`, `cardmarket_uri`; dazu `set {code, name, released}`, `treatments [{key, label, count}]`, `price_date`, `fetched`, `owned_known`, `query` (der verwendete Zusatzfilter). Mit `owned=1` hat jede Karte `owned {print, any}`: Anzahl genau dieses Drucks (Edition + Collector Number) und der Karte in irgendeinem Druck. Ungültiger Code `400`, Set ohne Karten `404` |
 | `GET /api/treatments/blacklist`, `PUT` | `{keys: [...]}`: in der Treatments-Tabelle ausgeblendete Treatments (Schlüssel, für alle Sets); `PUT` mit `{keys}` ersetzt die Liste; gespeichert in `treatment_blacklist.json` |
 | `GET /api/lands[?deck=<id>]` | Reiter „Land-Base“ (Details in [lands.md](lands.md)): `cards` (Katalog aller Landfamilien, je Karte einmal, mit `family`, `colors`, `legal` (Formate oder `null`), `price`, `cardmarket_uri`), `families`, `formats`, `legality_known`, `prices_known`; mit `deck` zusätzlich `deck {colors, colors_source, lands, sources, cards, lands_all}` (Farben des Commanders, sonst der Deck-Karten; Landanzahl, Manaquellen je Farbe, Länder des Decks mit Kategorie; `lands_all` je Land zusätzlich `fixing`, `utility`, `fetch` (Scryfall-Tags, siehe lands.md), `price` (Cardmarket-Trend, bei genanntem Druck dessen Preis) und `foil`). Unbekanntes Deck `404`, Index noch nicht gebaut `400` |
+| `GET /api/decks/{id}/sideboard` | Sideboard des Decks: `{count, data}` (`data` im Format von `data` des Decks, mit Tags und Preisen; `null` ohne Sideboard). Gespeichert ist die Liste als Feld `sideboard` (Text) im Deck; `PUT /api/decks/{id}` mit `sideboard` ersetzt sie (`null` oder leer löscht), ungültig `400` (keine Karten, mehr als 500, quoted CSV ohne Spalten Count/Name). Deck-Antworten nennen `sideboard` als Kartenanzahl |
+| `GET /api/chat` | KI-Chat-Status: `installed` (Codex-CLI gefunden), `logged_in`, `login {state: idle/pending/done/error, url, code, error}` |
+| `POST /api/chat` | `{deck, messages: [{role: user/assistant, text}], view?, collection?}` (zuletzt der Nutzer, höchstens 40 Nachrichten à 8000 Zeichen) → `{answer}`. Der Server baut den Deck-Kontext selbst; `collection: true` hängt die Sammlungskarten in der Farbidentität an (höchstens 300). Antwort kommt erst am Ende (Codex streamt nicht), Zeitlimit 300 s. Fehler `400` (auch nicht angemeldet/Codex fehlt), Deck unbekannt `404` |
+| `POST /api/chat/login` / `DELETE /api/chat/login` | Anmeldung starten (`codex login --device-auth`; Antwort mit `url` und `code`, sobald Codex sie nennt) / abbrechen. Der Browser fragt `GET /api/chat` alle 2,5 s ab, bis `logged_in` |
+| `POST /api/chat/logout` | `codex logout`, Antwort wie `GET /api/chat` |
 | `GET /api/card?name=<text>` | Eine beliebige Karte nach (unscharfem) Namen bei Scryfall (`cards/named?fuzzy=`), im Kartenformat von `data` ohne `id`/`copies`, plus `direct` und `inherited` (Tags `{slug, label}`); Treffer werden zwischengespeichert; unbekannt oder mehrdeutig: `400` |
 | `GET /api/blacklist` | `{patterns, default, customized}` |
 | `PUT /api/blacklist` | `{patterns: [...]}` setzt die Liste, `null` stellt den Standard wieder her |
@@ -289,6 +294,38 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
 - Zustand steht in der URL (`#deck=<id>&open=direct:removal,inherited:ramp&view=names&mode=and&source=overview`):
   Deck, geöffnete Tags, Ansicht, Kombination und Reiter. So lässt sich ein Stand weitergeben.
 - Tastaturbedienbar, Texte deutsch (wie die übrige App), Layout nutzbar auf dem Handy.
+
+### Sideboard
+- **Reiter „Sideboard“** (neben „Land-Base“): je Deck eine eigene Kartenliste für Karten, die mal im Deck waren oder noch hinein
+  sollen. Quelle ist ein **Binder-Export als Moxfield-CSV** (dieselben Spalten wie die Collection; Edition und Nummer bestimmen
+  das Bild und den Preis des Drucks). Import per „CSV wählen/ersetzen“ oder per **Drag-and-drop** auf die Ablagefläche
+  „Als Sideboard“ (erscheint neben „Als Deck“ und „Als Sammlung“, nur mit gewähltem Deck). Ein neuer Import **ersetzt** die Liste
+  des gewählten Decks; „Leeren“ löscht sie.
+- Die Ansicht ist die Tag-Ansicht des Decks (Tags, Akkordeon, Bilder, Export, Preise). Das Sideboard zählt **nicht** in die
+  Statistiken des Decks (Kurve, Kategorien, Mana, Land-Base). Die Kopfzeile nennt, wie viele Karten auch im Deck stehen.
+- Im KI-Chat gibt es die Checkbox „Sideboard“ (nur wenn das Deck eins hat, Standard an): die Liste geht mit demselben Format
+  wie das Deck in den Kontext, Karten, die auch im Deck stehen, sind mit „[auch im Deck]“ markiert.
+
+### KI-Chat (Codex)
+- **Panel rechts**, in jedem Reiter, per „KI-Chat“ im Kopf ein-/ausgeblendet (Zustand im Browser). Verlauf je Deck im
+  `localStorage` (letzte 40 Nachrichten), „Neu“ löscht ihn. Auf dem Handy füllt das Panel die Breite.
+- **Kartennamen anklickbar:** Die KI schreibt Karten als `[[Name]]` (Anweisung im Systemprompt). Die Oberfläche macht daraus einen
+  Knopf mit Hover-Vorschau: blau = Karte im Deck, gelb = im Sideboard, grün = in der geladenen Sammlung, grau gestrichelt = sonst.
+  Ein Klick öffnet den Kartendialog dort, wo die Karte liegt (Deck, Sideboard, Sammlung; die Tags im Dialog öffnen dann diese
+  Ansicht), sonst per Scryfall-Suche nach dem Namen. Erkannt wird auch die Vorderseite doppelseitiger Karten; Akzente und
+  Groß-/Kleinschreibung zählen nicht. Das Sideboard wird dafür still nachgeladen.
+- **Kontext** (`web/chat_context.py`, bei jeder Frage neu): Deckname, Commander (Regeltext), Farben, Wert, Manakurve,
+  Kategorien mit Anzahl, jede Karte mit Anzahl, Manakosten, Typ, Preis, Scryfall-Tags (ohne Blacklist) und Regeltext, dazu der
+  aktuelle Reiter (geöffnete Tags, Tag-Ansicht, Suche der Deck-Analyse). Optional „Sammlung“: Karten der Sammlung in der
+  Farbidentität außerhalb des Decks (Namen und Typ, nach EDHREC-Rang). Nicht enthalten: EDHREC-Tipps, Land-Base-Auswertung.
+- **Anbindung** (`chat.py`): Codex-CLI mit ChatGPT-Abo, kein API-Schlüssel. Aufruf `codex exec` mit `--disable shell_tool`,
+  `--sandbox read-only`, `--ephemeral`, leerem Arbeitsordner, Prompt über stdin. Anmeldung per `codex login --device-auth`
+  über die Oberfläche (Link + Code, kein Rückruf an den Server nötig, daher auch im Container). Die Zugangsdaten liegen in
+  `CODEX_HOME` (Container: `/data/codex`, bleibt über Neustarts; lokal: `~/.codex`). Sie sind **geheim** und stehen so in
+  jedem Backup von `/data`.
+- **Grenzen:** Kein Mehrbenutzerbetrieb: wer den Server erreicht, nutzt das Abo (siehe Abschnitt 3). Regeltexte kommen aus dem
+  Kartenindex bzw. Scryfall; ältere Einträge im Kartencache ohne Regeltext werden neu geholt. Claude Code als weiterer Anbieter
+  ist nicht gebaut.
 
 ## 6. Module
     mtg_utils/web/
