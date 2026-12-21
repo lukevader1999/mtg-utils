@@ -99,7 +99,12 @@ jobs:
           ref="$IMAGE@$DIGEST"
           printf 'Commit: `%s`\n\nImage: `%s`\n\n' "$GITHUB_SHA" "$ref" >> "$GITHUB_STEP_SUMMARY"
 
-          cid=$(docker run --detach --network none "$ref")
+          # Ohne Netz: Tag-Daten kommen aus der Test-Fixture im Cache (frisch < 24 h), nicht von Scryfall.
+          # Der Kartenindex lädt im Hintergrund und scheitert hier erwartungsgemäß; /healthz hängt nicht daran.
+          cache_dir=$(mktemp -d)
+          gzip -c tests/fixtures/oracle_tags_sample.jsonl > "$cache_dir/oracle_tags.jsonl.gz"
+          chmod -R a+rwX "$cache_dir"
+          cid=$(docker run --detach --network none --volume "$cache_dir:/cache" "$ref")
           trap 'docker rm --force --volumes "$cid" >/dev/null' EXIT
           for ((attempt=0; attempt<90; attempt++)); do
             status=$(docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid")

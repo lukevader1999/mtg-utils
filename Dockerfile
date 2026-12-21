@@ -16,7 +16,7 @@ ENV MTG_UTILS_DATA_DIR=/data \
 VOLUME ["/data", "/cache"]
 EXPOSE 8000
 
-# Kein curl im Image; Tag-Daten und Kartenindex laden im Hintergrund, der Server antwortet vorher
+# Kein curl im Image; der Kartenindex lädt im Hintergrund, der Server antwortet vorher (Tag-Daten dagegen vor dem Start)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
     CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).status == 200 else 1)"]
 
