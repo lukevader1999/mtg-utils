@@ -52,7 +52,9 @@ Auch hier gibt es keine Anmeldung, den Container nicht ins offene Netz stellen.
 
 1. „Neues Deck“: Moxfield-CSV oder Textliste (`1 Sol Ring`) einfügen, eine Datei wählen oder
    aus dem Explorer/Finder auf die Seite ziehen, einen Namen vergeben. Beim Ziehen erscheinen zwei
-   Flächen: „Als Deck“ und „Als Sammlung“.
+   Flächen: „Als Deck“ und „Als Sammlung“. Nennt die Liste einen Druck (Textzeile `2x Wrath (C21) 263`
+   oder die CSV-Spalten `Edition` und `Collector Number`), zeigen die Kartenbilder genau diesen Druck, sonst den
+   Standarddruck von Scryfall. Steht eine Karte in mehreren Drucken im Deck, gilt der erste.
 2. Im Tab „Tags“ wählt der Umschalter über der Ansicht „Im Deck“ oder „In Sammlung, nicht im Deck“.
    Links einen Tag anklicken: rechts klappen seine Karten mit Bildern auf, nochmal klicken
    schließt ihn. Mehrere Tags können offen sein, jeder in einem eigenen Block. Der Regler
@@ -119,7 +121,8 @@ Auch hier gibt es keine Anmeldung, den Container nicht ins offene Netz stellen.
 13. „Land-Base“ zeigt ganz oben die Landanzahl des Decks (gesamt, Basics, mehrfarbig, Fetchlands, farblos) und je Farbe die
     Manaquellen mit Anteil und Aufschlüsselung nach Art (Basics, Shocklands, Checklands …; Fetchlands zählen nicht als
     Quelle, ihre Reichweite steht extra). Darunter die Dual-Land-Tabelle: je Landfamilie (Shocklands, Checklands, Fetchlands,
-    Triomes …, nur Familien mit Karten im Deck), welche Farbpaare abgedeckt sind. Die Paare ergeben sich aus der
+    Triomes, Thriving-Länder …, nur Familien mit Karten im Deck), welche Farbpaare (Thriving-Länder: Einzelfarben)
+    abgedeckt sind; die zweite, frei gewählte Farbe eines Thriving-Lands zählt als Quelle in allen Deckfarben. Die Paare ergeben sich aus der
     Farbidentität des Commanders (sonst der Deck-Karten). Eine Lücke anklicken zeigt passende Karten, nach Preis
     sortiert; „–“ heißt, dass es im gewählten Format (oder Budget) keine passende Karte gibt. Weitere Familien
     lassen sich einblenden, ein Aufklapper zeigt Landanzahl und Manaquellen je Farbe (Fetchlands zählen nicht).

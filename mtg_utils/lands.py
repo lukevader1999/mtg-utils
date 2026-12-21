@@ -50,6 +50,8 @@ FAMILIES = (
     Family("bounce", "Bouncelands", "Kommt getappt ins Spiel; beim Ausspielen geht ein Land von dir zurück auf die Hand."),
     Family("surveil", "Surveil-Länder", "Kommt getappt ins Spiel; Surveil 1."),
     Family("scry", "Scry-Länder (Tempel)", "Kommt getappt ins Spiel; Scry 1."),
+    Family("thriving", "Thriving-Länder",
+           "Kommt getappt ins Spiel; du wählst eine zweite Farbe. Liefert die eigene Farbe oder die gewählte.", 1),
     Family("gain", "Gainlands", "Kommt getappt ins Spiel; du gewinnst 1 Leben."),
     Family("tapland", "Taplands", "Kommt getappt ins Spiel, ohne weiteren Effekt."),
     Family("pathway", "Pathways", "Zweiseitig: Du wählst beim Ausspielen, welche der beiden Farben das Land liefert."),
@@ -131,6 +133,8 @@ def classify(data: dict[str, Any]) -> tuple[str, str] | None:
         return ("fetch", wanted) if len(wanted) == 2 else None
     if len(basics) == 3 and "cycling" in text:
         return ("triome", basics)
+    if len(identity) == 1 and tapped and "choose a color other than" in text:
+        return ("thriving", identity)  # eigene Farbe; die zweite wählt der Spieler
     if len(identity) != 2:
         return None
     if len(basics) == 2:
@@ -188,7 +192,7 @@ def _produced(data: dict[str, Any], family: str) -> str:
         return _order(produced)
     found = set(_basics(str(data.get("type_line") or "")))  # Basic-Landtypen bringen ihr Mana mit
     for clause in _ADD.findall(_text(data)):
-        if "any color" in clause or "any one color" in clause or "any type" in clause:
+        if "any color" in clause or "any one color" in clause or "any type" in clause or "chosen color" in clause:
             found |= set(WUBRG)
         found |= {c.upper() for c in re.findall(r"\{([wubrg])[}/]", clause)}
         found |= {c.upper() for c in re.findall(r"/([wubrg])\}", clause)}

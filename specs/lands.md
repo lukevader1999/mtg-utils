@@ -16,10 +16,12 @@
 
 ## Umsetzung
 
-- Die Familie einer Karte ergibt sich aus Typzeile und Regeltext des Kartenindex (`lands.classify`); Farbpaare aus der Farbidentität, bei Fetchlands aus den gesuchten Landtypen. Familien: Original Duals, Fetchlands, Shocklands, Triomes, Checklands, Fastlands, Slowlands, Painlands, Horizonlands, Filterlands, Battlelands, Bondlands, Bouncelands, Surveil-/Scry-/Gainlands, Taplands, Pathways, Verge-Länder, Snow-Duals.
+- Die Familie einer Karte ergibt sich aus Typzeile und Regeltext des Kartenindex (`lands.classify`); Farbpaare aus der Farbidentität, bei Fetchlands aus den gesuchten Landtypen. Familien: Original Duals, Fetchlands, Shocklands, Triomes, Checklands, Fastlands, Slowlands, Painlands, Horizonlands, Filterlands, Battlelands, Bondlands, Bouncelands, Surveil-/Scry-/Gainlands, Taplands, Pathways, Verge-Länder, Snow-Duals, Thriving-Länder.
 - `GET /api/lands[?deck=<id>]` liefert Katalog und (mit Deck) die Auswertung; Format, Budget und Farbfilter wirken im Browser.
 - Das Format gilt für Katalog und Deck-Tabelle (Standard Commander). Dafür speichert der Kartenindex `legalities` und `produced_mana`; fehlen sie (älterer Index), ist der Formatfilter aus.
 - Ohne gesetzten Commander gelten die Farben der Deck-Karten.
+- Die Bilder der Länder im Deck (`lands_all`) zeigen den Druck, den das Deck nennt (siehe „Druck im Deck“ in [web.md](web.md)); Katalog und Lücken-Vorschläge zeigen den Standarddruck.
 - Ganz oben im Tab stehen Landanzahl und Manaquellen je Farbe (Anteil und Aufschlüsselung nach Art: Basics, Familien, „Sonstige Länder“); eine Kategorie anklicken zeigt ihre Länder als Bilder darunter, immer nur eine zugleich. Fetchlands zählen nicht als Quelle, ihre Reichweite steht extra.
 - Welche Farben ein Land erzeugt, steht in `produced_mana`, sonst in den `Add …`-Klauseln des Regeltexts und den Basic-Landtypen. Die Farbidentität taugt dafür nicht (Desolate Lighthouse). Quellen zählen nur in den Farben des Decks (Command Tower).
-- Bekannte Lücken: Urborg, Tomb of Yawgmoth (erzeugt Schwarz über seinen Landtyp) und die frei gewählte Farbe der Thriving-Länder werden nicht erkannt.
+- Thriving-Länder (getappt, „choose a color other than …“) bilden eine Familie mit nur einer Farbe (`size` 1, die eigene Farbe); die gewählte zweite Farbe zählt als Quelle in allen Deckfarben. Die Deck-Tabelle zeigt sie unter den Einzelfarben, die Karten ohne Thriving im Namen (Sea Gate, Cliffgate …) gehören wegen desselben Regeltexts dazu.
+- Bekannte Lücke: Urborg, Tomb of Yawgmoth (erzeugt Schwarz über seinen Landtyp) wird nicht erkannt.

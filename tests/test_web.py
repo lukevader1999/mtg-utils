@@ -71,6 +71,44 @@ def test_build_shape(index):
     assert "id%3C%3D" in sweeper["search_uri"] and "order=edhrec" in sweeper["search_uri"]
 
 
+def test_deck_printings():
+    text = "2 Sol Ring (C21) 263\n3x Wrath (2ED) 054 *F*\nPlains\nWrath (C21) 1\nNo Number (C21)\n"
+    assert api.deck_printings(text) == {"sol ring": ("c21", "263"), "wrath": ("2ed", "054")}
+    csv = ('"Count","Name","Edition","Collector Number"\n"1","Wrath","M11","12"\n'
+           '"1","Plains","",""\n')
+    assert api.deck_printings(csv) == {match_key("Wrath"): ("m11", "12")}
+    assert api.deck_printings("2 Sol Ring") == {}
+
+
+def test_build_uses_deck_printing(index):
+    printed = {"images": {"small": "ps.png", "normal": "pn.png"}, "images_back": None}
+    seen = []
+
+    def prints(keys):
+        seen.append(keys)
+        return {("m11", "12"): printed}
+
+    csv = ('"Count","Name","Edition","Collector Number"\n"2","Wrath","M11","12"\n'
+           '"1","Pyroclasm","",""\n')
+    data = api.build(csv, index, fake_fetch, print_lookup=prints)
+    wrath, other = data["cards"]
+    assert seen == [[("m11", "12")]]
+    assert wrath["images"] == printed["images"] and wrath["copies"] == 2
+    assert other["images"] == {"small": "s.png", "normal": "n.png"}  # ohne Druck: Standarddruck
+
+
+def test_build_printing_fallbacks(index):
+    csv = '"Count","Name","Edition","Collector Number"\n"1","Wrath","M11","12"\n'
+    default = {"small": "s.png", "normal": "n.png"}
+    assert api.build(csv, index, fake_fetch, print_lookup=lambda keys: {})["cards"][0]["images"] == default
+
+    def broken(keys):
+        raise MtgUtilsError("Scryfall nicht erreichbar")
+
+    assert api.build(csv, index, fake_fetch, print_lookup=broken)["cards"][0]["images"] == default
+    assert api.build(csv, index, fake_fetch)["cards"][0]["images"] == default
+
+
 def test_build_colors_override(index):
     data = api.build(CSV, index, fake_fetch, colors="rg")
     assert data["colors"] == "RG"

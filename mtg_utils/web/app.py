@@ -124,7 +124,7 @@ class App:
             return None
 
     def _build(self, text: str) -> dict[str, Any]:
-        return api.build(text, self.index, self.lookup, prices=self._prices())
+        return api.build(text, self.index, self.lookup, prices=self._prices(), print_lookup=self.print_lookup)
 
     def _deck_lands(self, deck: dict[str, Any], catalog: list[Any]) -> dict[str, Any]:
         """Landauswertung eines Decks; die Farben stammen vom Commander, sonst aus den Karten des Decks."""
@@ -138,7 +138,8 @@ class App:
         if colors is None:
             colors = api.build(deck["text"], self.index, self.lookup)["colors"]
         found = self.lookup(parsed.names.values())
-        return {"id": deck["id"], "name": deck["name"], **api.lands_of_deck(parsed, found, catalog, colors, source)}
+        return {"id": deck["id"], "name": deck["name"], **api.lands_of_deck(
+            parsed, found, catalog, colors, source, api.printing_cards(deck["text"], self.print_lookup))}
 
     @staticmethod
     def _meta(deck: dict[str, Any]) -> dict[str, Any]:

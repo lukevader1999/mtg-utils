@@ -1,7 +1,7 @@
 """Deck-Auswertung als JSON für die Web-Oberfläche (ohne HTTP)."""
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from urllib.parse import quote
 from typing import Any
 
@@ -24,6 +24,7 @@ from .lookup import Fetch
 
 _LINE = re.compile(r"^(?:(\d+)\s*x?\s+)?(.+?)\s*$", re.IGNORECASE)
 _PRINTING = re.compile(r"\s+\([A-Za-z0-9]{2,6}\)(?:\s+\S+)*(?:\s+\*\w\*)?$")
+_PRINTING_PARTS = re.compile(r"\s+\(([A-Za-z0-9]{2,6})\)(?:\s+(\S+))?(?:\s+\S+)*(?:\s+\*\w\*)?$")
 
 
 def parse_deck(text: str) -> Collection:
@@ -42,17 +43,64 @@ def parse_deck(text: str) -> Collection:
     return deck
 
 
+PrintKey = tuple[str, str]
+PrintFetch = Callable[[list[PrintKey]], dict[PrintKey, dict[str, Any]]]
+
+
+def deck_printings(text: str) -> dict[str, PrintKey]:
+    """Druck (Set, Sammlernummer) je Karte (`match_key`), soweit das Deck ihn nennt.
+
+    Textliste: `3x Wrath (C21) 263`; Moxfield-CSV: Spalten `Edition` und `Collector Number`.
+    Steht dieselbe Karte in mehreren Drucken im Deck, gilt der erste.
+    """
+    found: dict[str, PrintKey] = {}
+    first = next((line for line in text.splitlines() if line.strip()), "")
+    if collection_config.MOXFIELD_COUNT in first and collection_config.MOXFIELD_NAME in first:
+        for row in moxfield.parse_rows(text, include_proxies=True):
+            if row.set and row.number:
+                found.setdefault(match_key(row.name), (row.set, row.number.strip().lower()))
+        return found
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith(config.LIST_IGNORED_PREFIXES):
+            continue
+        printing = _PRINTING_PARTS.search(line)
+        match = _LINE.match(_PRINTING.sub("", line))
+        if printing and printing.group(2) and match:
+            found.setdefault(match_key(match.group(2)), (printing.group(1).lower(), printing.group(2).lower()))
+    return found
+
+
+def printing_cards(text: str, print_lookup: PrintFetch | None) -> dict[str, dict[str, Any]]:
+    """Karten der im Deck genannten Drucke, je Karte (`match_key`); leer, wenn nichts zu holen ist.
+
+    Ein Fehler bei Scryfall lässt die Bilder des Standarddrucks stehen, er bricht das Deck nicht ab.
+    """
+    wanted = deck_printings(text)
+    if not wanted or print_lookup is None:
+        return {}
+    try:
+        got = print_lookup(list(dict.fromkeys(wanted.values())))
+    except MtgUtilsError:
+        return {}
+    return {key: got[printing] for key, printing in wanted.items() if printing in got}
+
+
 def build(
     text: str, index: TagIndex, lookup: Fetch, colors: str | None = None,
-    prices: tuple[Catalog, PriceGuide] | None = None,
+    prices: tuple[Catalog, PriceGuide] | None = None, print_lookup: PrintFetch | None = None,
 ) -> dict[str, Any]:
-    """Alles, was der Browser zum Filtern braucht, in einer Antwort (mit `prices`: Preis je Karte)."""
+    """Alles, was der Browser zum Filtern braucht, in einer Antwort (mit `prices`: Preis je Karte).
+
+    Mit `print_lookup` zeigen die Bilder den Druck, den das Deck nennt (sonst den Standarddruck).
+    """
     deck = parse_deck(text)
     if not deck.counts:
         raise MtgUtilsError("Das Deck enthält keine Karten.")
     if len(deck.counts) > config.MAX_CARDS:
         raise MtgUtilsError(f"Zu viele Karten (höchstens {config.MAX_CARDS}).")
-    return assemble(deck, lookup(deck.names.values()), index, colors, prices)
+    return assemble(deck, lookup(deck.names.values()), index, colors, prices,
+                    printing_cards(text, print_lookup))
 
 
 def card_json(card: Card) -> dict[str, Any]:
@@ -82,10 +130,19 @@ def card_info(card: Card, index: TagIndex) -> dict[str, Any]:
     return {**card_json(card), "direct": listed(own), "inherited": listed(everything - own)}
 
 
+def _printed(entry: dict[str, Any], printed: dict[str, Any] | None) -> dict[str, Any]:
+    """Bilder des Drucks aus dem Deck statt der Standardbilder (ohne Druck bleibt `entry` unverändert)."""
+    if printed and printed.get("images"):
+        entry["images"], entry["images_back"] = printed["images"], printed.get("images_back")
+    return entry
+
+
 def assemble(
     deck: Collection, found: dict[str, Card], index: TagIndex, colors: str | None = None,
     prices: tuple[Catalog, PriceGuide] | None = None,
+    printings: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    """`printings`: Karte (`match_key`) -> Druck aus `browse.PrintLookup`; seine Bilder ersetzen die Standardbilder."""
     stats = count_tags(deck, found, index)
 
     cards: list[dict[str, Any]] = []
@@ -96,8 +153,9 @@ def assemble(
         if card is None or not card.oracle_id:
             continue
         number = len(cards)
-        cards.append({"id": number, "copies": amount, **card_json(card),
-                      "price": _cheapest(card.name, *prices) if prices else None})
+        entry = {"id": number, "copies": amount, **card_json(card),
+                 "price": _cheapest(card.name, *prices) if prices else None}
+        cards.append(_printed(entry, (printings or {}).get(key)))
         own = index.tags_of(card.oracle_id)
         if not own:
             untagged.append(number)
@@ -322,7 +380,7 @@ def build_lands(
 
 def lands_of_deck(
     deck: Collection, found: dict[str, Card], catalog: list[land_catalog.LandCard],
-    colors: str, colors_source: str,
+    colors: str, colors_source: str, printings: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Länder des Decks: Familie und Farben (soweit im Katalog), Landanzahl und Manaquellen je Farbe.
 
@@ -348,9 +406,10 @@ def lands_of_deck(
                 sources[color] += amount
         kind = land.family if land else "basic" if card and card.type_line.startswith("Basic") else land_catalog.OTHER
         shown = land.card if land else card
-        every.append({**(card_json(shown) if shown else {"name": name}), "copies": amount, "kind": kind,
-                      "produced": "".join(c for c in produced if c in sources),
-                      "reach": land.colors if land and land.family == "fetch" else ""})
+        every.append(_printed({**(card_json(shown) if shown else {"name": name}), "copies": amount, "kind": kind,
+                               "produced": "".join(c for c in produced if c in sources),
+                               "reach": land.colors if land and land.family == "fetch" else ""},
+                              (printings or {}).get(key)))
         if land is not None and land.family != land_catalog.OTHER:
             listed.append({"name": land.card.name, "copies": amount, "family": land.family, "colors": land.colors})
     listed.sort(key=lambda c: (c["family"], c["colors"], c["name"]))

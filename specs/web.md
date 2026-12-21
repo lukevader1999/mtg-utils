@@ -111,6 +111,13 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
   wenn keine Sammlung gefunden wurde).
 - Eingabe `text`: Moxfield-CSV (Kopfzeile `Count,Name`, Proxys zählen mit) oder Textliste
   (`1 Sol Ring`, `2x Wrath (C21) 263`, `Plains`; `//` und `#` sind Kommentare).
+- **Druck im Deck:** Nennt das Deck einen Druck (Textzeile `(SET) Nummer`, CSV-Spalten `Edition` und
+  `Collector Number`), zeigen `images` und `images_back` dieser Karte den Druck, nicht den Standarddruck
+  (`api.deck_printings`, `api.printing_cards`). Die Drucke kommen über `browse.PrintLookup` (Set + Sammlernummer,
+  Kartenindex, sonst Scryfall, mit Zwischenspeicher). Steht dieselbe Karte in mehreren Drucken im Deck, gilt der
+  erste. Karten ohne Druckangabe, unbekannte Drucke und ein Fehler beim Abruf lassen den Standarddruck stehen.
+  Tags, Preise und Zählung hängen weiter an Name und `oracle_id`. Das gilt für `data` (Tags, Übersicht, Deck-Ansicht)
+  und für `lands_all` der Land-Base (`api.lands_of_deck`); Rückgabe sonst unverändert.
 - Blacklist-Einträge sind Tag-Slugs oder Muster mit `*` und `?`; gespeichert wird getrimmt,
   ohne Leerzeilen und Dubletten.
 - `data`, so gebaut, dass der Browser **ohne weitere Anfragen** filtern kann:
@@ -314,7 +321,8 @@ Karten-Abfrager:
 - `app.py` (Kategorien): Standard, Anpassen, Zurücksetzen, ungültige Werte; (Karte): Route,
   Zwischenspeicher, Fehler; `cards.fetch_named`; `api.card_info`.
 - `api.py`: Antwortform, Zählung (Kopien, direkt/Oberkategorien), Textliste und CSV, Farbüberschreibung,
-  doppelseitige Karten, Karten ohne Bild, unbekannte und untaggte Karten, Grenzen.
+  doppelseitige Karten, Karten ohne Bild, unbekannte und untaggte Karten, Grenzen; Druck im Deck
+  (`deck_printings` für Textliste und CSV, Bilder des Drucks, Rückfall ohne Treffer und bei Fehlern).
 - `server.py`: echter Server auf freiem Port im Test: Deck-Roundtrip, Fehlerfälle (kaputtes
   JSON, zu groß, unbekannte Route `404`, falsche Methode `405`).
 - Statische Dateien werden ausgeliefert, Pfade mit `..` werden abgelehnt.
@@ -332,3 +340,8 @@ Commander, Rate-Limit und HTTPS im Programm selbst.
   FastAPI + Uvicorn als Extra `web`.
 - Richtwerte der Übersicht für weitere Formate (Brawl, 60 Karten) und Kartenabfragen
   (Vorwärmen der Sammlung beim Start), falls die erste Abfrage nach Ablauf des Zwischenspeichers stört.
+- Bilder der Drucke im Deck: Für Karten mit Druckangabe bleibt der Standarddruck nicht stehen (siehe „Druck im
+  Deck“ oben). Offen ist nur: Dieselbe Karte in mehreren Drucken im Deck zeigt heute eine Kachel mit dem ersten
+  Druck (eine Kachel mit Zähler oder je Druck eine Kachel?; `Collection` zählt pro Name). Kandidaten aus der
+  Sammlung, EDHREC-Karten, Deck-Analyse und der Land-Katalog zeigen weiter den Standarddruck; bei der Sammlung
+  stünde der Druck in der CSV.

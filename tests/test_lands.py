@@ -46,6 +46,7 @@ CASES = [
     (land("Turbulent Shore", "Land", "Turbulent Shore enters tapped.\n{T}: Add {W} or {U}.", "WU"), ("tapland", "WU")),
     (land("Glacial Floodplain", "Snow Land — Plains Island", "Glacial Floodplain enters tapped.\n({T}: Add {W} or {U}.)", "WU"),
      ("snowdual", "WU")),
+    (land("Thriving Isle", "Land", "Thriving Isle enters tapped.\nAs Thriving Isle enters, choose a color other than blue.\n{T}: Add {U} or one mana of the chosen color.", "U"), ("thriving", "U")),
     (land("Plains", "Basic Land — Plains", "({T}: Add {W}.)", "W"), None),
     (land("Command Tower", "Land", "{T}: Add one mana of any color in your commander's color identity.", ""), None),
     (land("Evolving Wilds", "Land", "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.", ""),
@@ -181,3 +182,18 @@ def test_produced_ignores_color_identity_of_activated_abilities():
     result = api.lands_of_deck(deck, {}, list(built.values()), "UR", "commander")
     assert result["lands"] == 2 and result["sources"] == {"W": 0, "U": 1, "B": 0, "R": 1, "G": 0}  # Command Tower nur in Deckfarben
     assert result["cards"] == []  # „Sonstige“ stehen nicht in der Dual-Land-Tabelle
+
+
+def test_lands_of_deck_uses_deck_printing():
+    catalog = lands.build([land("Hallowed Fountain", "Land — Plains Island", SHOCK, "WU")])
+    deck = Collection()
+    deck.add("Hallowed Fountain", 1)
+    deck.add("Island", 2)
+    found = {match_key("Island"): Card("Island", "Basic Land — Island", "u", color_identity="U",
+                                       image_normal="default.png")}
+    printed = {"images": {"small": "ps.png", "normal": "pn.png"}, "images_back": None}
+    result = api.lands_of_deck(deck, found, catalog, "WU", "deck",
+                               {match_key("Hallowed Fountain"): printed, match_key("Island"): printed})
+    assert [c["images"] for c in result["lands_all"]] == [printed["images"]] * 2
+    plain = api.lands_of_deck(deck, found, catalog, "WU", "deck")
+    assert plain["lands_all"][1]["images"] == {"small": "", "normal": "default.png"}
