@@ -1,6 +1,6 @@
 # Spezifikation: `serve` – Web-Oberfläche für die Deck-Tag-Auswertung
 
-Stand: umgesetzt (Abgleich mit dem Code am 18.12.2026). Baut auf [tags.md](tags.md) auf.
+Stand: umgesetzt (Abgleich mit dem Code am 21.12.2026). Baut auf [tags.md](tags.md) auf.
 Gemeinsame Regeln stehen in [SPEC.md](../SPEC.md).
 
 ## 1. Ziel
@@ -81,7 +81,7 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
 | `GET /api/franchises` | `{set, franchises: [{key, name, count, query, note}]}`: SLD-Franchises mit fertigem Scryfall-Filter |
 | `GET /api/sets/<code>/treatments[?owned=1][&refresh=1][&q=<filter>]` | Alle Drucke des Sets (jede Variante einzeln) im Format von `data` (`cards`, je Karte `copies` = 1) mit `number`, `rarity`, `treatments` (Schlüssel), `finishes`, `price`, `price_foil`, `cardmarket_uri`; dazu `set {code, name, released}`, `treatments [{key, label, count}]`, `price_date`, `fetched`, `owned_known`, `query` (der verwendete Zusatzfilter). Mit `owned=1` hat jede Karte `owned {print, any}`: Anzahl genau dieses Drucks (Edition + Collector Number) und der Karte in irgendeinem Druck. Ungültiger Code `400`, Set ohne Karten `404` |
 | `GET /api/treatments/blacklist`, `PUT` | `{keys: [...]}`: in der Treatments-Tabelle ausgeblendete Treatments (Schlüssel, für alle Sets); `PUT` mit `{keys}` ersetzt die Liste; gespeichert in `treatment_blacklist.json` |
-| `GET /api/lands[?deck=<id>]` | Reiter „Land-Base“ (Details in [lands.md](lands.md)): `cards` (Katalog aller Landfamilien, je Karte einmal, mit `family`, `colors`, `legal` (Formate oder `null`), `price`, `cardmarket_uri`), `families`, `formats`, `legality_known`, `prices_known`; mit `deck` zusätzlich `deck {colors, colors_source, lands, sources, cards, lands_all}` (Farben des Commanders, sonst der Deck-Karten; Landanzahl, Manaquellen je Farbe, Länder des Decks mit Kategorie). Unbekanntes Deck `404`, Index noch nicht gebaut `400` |
+| `GET /api/lands[?deck=<id>]` | Reiter „Land-Base“ (Details in [lands.md](lands.md)): `cards` (Katalog aller Landfamilien, je Karte einmal, mit `family`, `colors`, `legal` (Formate oder `null`), `price`, `cardmarket_uri`), `families`, `formats`, `legality_known`, `prices_known`; mit `deck` zusätzlich `deck {colors, colors_source, lands, sources, cards, lands_all}` (Farben des Commanders, sonst der Deck-Karten; Landanzahl, Manaquellen je Farbe, Länder des Decks mit Kategorie; `lands_all` je Land zusätzlich `fixing`, `utility`, `fetch` (Scryfall-Tags, siehe lands.md), `price` (Cardmarket-Trend, bei genanntem Druck dessen Preis) und `foil`). Unbekanntes Deck `404`, Index noch nicht gebaut `400` |
 | `GET /api/card?name=<text>` | Eine beliebige Karte nach (unscharfem) Namen bei Scryfall (`cards/named?fuzzy=`), im Kartenformat von `data` ohne `id`/`copies`, plus `direct` und `inherited` (Tags `{slug, label}`); Treffer werden zwischengespeichert; unbekannt oder mehrdeutig: `400` |
 | `GET /api/blacklist` | `{patterns, default, customized}` |
 | `PUT /api/blacklist` | `{patterns: [...]}` setzt die Liste, `null` stellt den Standard wieder her |
@@ -116,7 +116,10 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
   (`api.deck_printings`, `api.printing_cards`). Die Drucke kommen über `browse.PrintLookup` (Set + Sammlernummer,
   Kartenindex, sonst Scryfall, mit Zwischenspeicher). Steht dieselbe Karte in mehreren Drucken im Deck, gilt der
   erste. Karten ohne Druckangabe, unbekannte Drucke und ein Fehler beim Abruf lassen den Standarddruck stehen.
-  Tags, Preise und Zählung hängen weiter an Name und `oracle_id`. Das gilt für `data` (Tags, Übersicht, Deck-Ansicht)
+  Der Preis (`price`) ist dann der Cardmarket-Trend **genau dieses Drucks** (über seine `cardmarket_id`), bei Foil
+  (CSV-Spalte `Foil` = `foil`/`etched`, Textliste `*F*`/`*E*`) der Foil-Trend; die Karte trägt dann `foil: true`. Foil-Karten tragen im Browser einen dezenten, stehenden Glanz (CSS-Regenbogenstreifen über Bild, Hover-Vorschau und Detailansicht).
+  Hat der Druck dort keinen Preis, ist `price` `null`; ohne Druckangabe oder ohne `cardmarket_id` bleibt es der
+  kleinste Trend aller Drucke. Tags und Zählung hängen weiter an Name und `oracle_id`. Das gilt für `data` (Tags, Übersicht, Deck-Ansicht)
   und für `lands_all` der Land-Base (`api.lands_of_deck`); Rückgabe sonst unverändert.
 - Blacklist-Einträge sind Tag-Slugs oder Muster mit `*` und `?`; gespeichert wird getrimmt,
   ohne Leerzeilen und Dubletten.
@@ -253,7 +256,7 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   (führende Nullen egal) und braucht keine Scryfall-Abfragen. „Exportieren“ nennt jede Karte einmal (`1 Name`),
   z. B. für Cardmarket-Wants. Die Drucke eines Sets liegen 24 Stunden in `.cache/sets/`. Beim Laden zeigt ein Balken den Fortschritt (geladene von erwarteten Drucken, vergangene und geschätzte Restzeit); der Browser fragt dazu alle 0,5 s `GET /api/sets/{code}/progress[?q=…]` ab. Jedes geöffnete Treatment hat ein „×“ zum Schließen. Je Zeile blendet „⊘“ (beim Überfahren) das Treatment in der Tabelle aus (Anzeige-Blacklist für alle Sets, auf dem Server gespeichert); unter der Tabelle stellt „Ausgeblendet (n)“ es wieder her. Die Karten bleiben in „Alle Drucke“. Der Reiter braucht
   wie alle ein geladenes Deck. An Scryfall geht nur der Set-Code.
-- **Land-Base-Reiter (ganz rechts):** Ganz oben Landanzahl und Manaquellen je Farbe, aufgeschlüsselt nach Art (Basics, Familien, Sonstige); eine Kategorie anklicken zeigt ihre Länder darunter (immer nur eine). Darunter die Dual-Land-Tabelle des Decks (Lücken je Familie und Farbpaar) und der Katalog nach Landfamilien mit Filtern (Farben, Familie, Format, Budget). Der Katalog geht auch ohne Deck (`#source=lands`). Siehe [lands.md](lands.md).
+- **Land-Base-Reiter (ganz rechts):** Ganz oben Landanzahl und Manaquellen je Farbe, aufgeschlüsselt nach Art (Basics, Mehrfarbig, Utility; aus den Scryfall-Tags, siehe lands.md); eine Kategorie anklicken zeigt ihre Länder darunter (immer nur eine). Darunter die Dual-Land-Tabelle des Decks (Lücken je Familie und Farbpaar) und der Katalog nach Landfamilien mit Filtern (Farben, Familie, Format, Budget). Der Katalog geht auch ohne Deck (`#source=lands`). Siehe [lands.md](lands.md).
 - **Sammlung ohne Deck:** Umschalter „Deck / Meine Sammlung / Sammlung ohne Deck / Übersicht / EDHREC / Treatments / Land-Base“ (dazu der Reiter „Tag“, sobald ein Tag mit „Alle Karten“ geöffnet wurde) über der Ansicht. Dieselbe
   Tag-Ansicht (Akkordeon, Bilder, Blacklist, UND/ODER) für die Karten, die du besitzt, aber
   nicht im Deck hast. Ein Haken „nur Farbidentität des Decks“ (Standard an) begrenzt auf spielbare

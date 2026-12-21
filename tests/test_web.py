@@ -73,10 +73,10 @@ def test_build_shape(index):
 
 def test_deck_printings():
     text = "2 Sol Ring (C21) 263\n3x Wrath (2ED) 054 *F*\nPlains\nWrath (C21) 1\nNo Number (C21)\n"
-    assert api.deck_printings(text) == {"sol ring": ("c21", "263"), "wrath": ("2ed", "054")}
-    csv = ('"Count","Name","Edition","Collector Number"\n"1","Wrath","M11","12"\n'
-           '"1","Plains","",""\n')
-    assert api.deck_printings(csv) == {match_key("Wrath"): ("m11", "12")}
+    assert api.deck_printings(text) == {"sol ring": ("c21", "263", False), "wrath": ("2ed", "054", True)}
+    csv = ('"Count","Name","Edition","Collector Number","Foil"\n"1","Wrath","M11","12","foil"\n'
+           '"1","Plains","","",""\n"1","Sol Ring","C21","263",""\n')
+    assert api.deck_printings(csv) == {match_key("Wrath"): ("m11", "12", True), "sol ring": ("c21", "263", False)}
     assert api.deck_printings("2 Sol Ring") == {}
 
 
@@ -95,6 +95,31 @@ def test_build_uses_deck_printing(index):
     assert seen == [[("m11", "12")]]
     assert wrath["images"] == printed["images"] and wrath["copies"] == 2
     assert other["images"] == {"small": "s.png", "normal": "n.png"}  # ohne Druck: Standarddruck
+
+
+def test_build_price_of_the_deck_printing(index, monkeypatch):
+    """Der Preis ist der des genannten Drucks und seiner Ausführung; ohne Druck der günstigste."""
+    from datetime import date
+    from mtg_utils.prices.models import PriceGuide, ProductPrice
+
+    monkeypatch.setattr(api, "_cheapest", lambda name, catalog, guide: 0.5)
+    guide = PriceGuide(date(2026, 1, 1), {7: ProductPrice(1.0, 2.0, 3.0, 9.0), 8: ProductPrice(None, None)})
+    prints = {("m11", "12"): {"images": {"small": "s", "normal": "n"}, "images_back": None, "cardmarket_id": 7},
+              ("m11", "13"): {"images": {"small": "s", "normal": "n"}, "images_back": None, "cardmarket_id": 8},
+              ("m11", "14"): {"images": {"small": "s", "normal": "n"}, "images_back": None, "cardmarket_id": 0}}
+    head = '"Count","Name","Edition","Collector Number","Foil"\n'
+
+    def price(row, name="Wrath"):
+        data = api.build(head + row, index, fake_fetch, prices=(None, guide), print_lookup=lambda keys: prints)
+        return next(c for c in data["cards"] if c["name"] == name)
+
+    plain = price('"1","Wrath","M11","12",""\n')
+    assert plain["price"] == 2.0 and "foil" not in plain
+    foil = price('"1","Wrath","M11","12","foil"\n')
+    assert foil["price"] == 9.0 and foil["foil"] is True
+    assert price('"1","Wrath","M11","13",""\n')["price"] is None  # Druck bekannt, aber ohne Preis: kein fremder Preis
+    assert price('"1","Wrath","M11","14",""\n')["price"] == 0.5  # ohne cardmarket_id: günstigster Preis
+    assert price('"1","Wrath","",""\n')["price"] == 0.5  # ohne Druck
 
 
 def test_build_printing_fallbacks(index):

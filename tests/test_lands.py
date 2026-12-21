@@ -197,3 +197,66 @@ def test_lands_of_deck_uses_deck_printing():
     assert [c["images"] for c in result["lands_all"]] == [printed["images"]] * 2
     plain = api.lands_of_deck(deck, found, catalog, "WU", "deck")
     assert plain["lands_all"][1]["images"] == {"small": "", "normal": "default.png"}
+
+
+def _tag_index(**tagged):
+    """TagIndex, in dem `tagged` {Slug: [oracle_id, ...]} die Karten je Tag listet."""
+    rows = [{"object": "tag", "id": f"t-{slug}", "slug": slug, "label": slug, "type": "oracle", "parent_ids": None,
+             "child_ids": None, "aliases": None, "taggings": [{"oracle_id": o, "weight": "median", "annotation": None} for o in ids]}
+            for slug, ids in tagged.items()]
+    return TagIndex.build(rows)
+
+
+def test_land_categories_from_tags():
+    catalog = lands.build([
+        land("Mount Doom", "Legendary Land", "{T}, Pay 1 life: Add {B} or {R}.", "BR"),
+        land("Rogue's Passage", "Land", "{T}: Add {C}.\n{4}, {T}: Target creature can't be blocked this turn.", ""),
+        land("Command Tower", "Land", "{T}: Add one mana of any color in your commander's color identity.", ""),
+        land("Tranquil Cove", "Land", "Tranquil Cove enters tapped.\nWhen Tranquil Cove enters, you gain 1 life.\n{T}: Add {W} or {U}.", "WU"),
+        land("Evolving Wilds", "Land", "{T}, Sacrifice this land: Search your library for a basic land card.", ""),
+        land("Mystery Land", "Land", "{T}: Add {U}.", "U"),
+    ])
+    index = _tag_index(**{
+        "utility-land": ["o-Mount Doom", "o-Rogue's Passage", "o-Tranquil Cove"],  # Gainlands tragen den Tag mit
+        "dual-land": ["o-Mount Doom", "o-Tranquil Cove"], "rainbow-land": ["o-Command Tower"],
+        "fetchland": ["o-Evolving Wilds"], "unrelated": ["o-Mystery Land"]})
+    deck = Collection()
+    for n in ("Mount Doom", "Rogue's Passage", "Command Tower", "Tranquil Cove", "Evolving Wilds", "Mystery Land", "Island"):
+        deck.add(n, 1)
+    found = {match_key("Island"): Card("Island", "Basic Land — Island", "u", color_identity="U")}
+    rows = {c["name"]: c for c in api.lands_of_deck(deck, found, catalog, "WUBR", "deck", None, index)["lands_all"]}
+
+    def flags(name):
+        return tuple(k for k in ("fixing", "utility", "fetch") if rows[name][k])
+
+    assert flags("Mount Doom") == ("fixing", "utility")  # beides, Überschneidung ist gewollt
+    assert flags("Rogue's Passage") == ("utility",)
+    assert flags("Command Tower") == ("fixing",)
+    assert flags("Tranquil Cove") == ("fixing", "utility")  # Familie Gainland: der Tag gilt trotzdem
+    assert flags("Evolving Wilds") == ("fetch",)
+    assert flags("Island") == () and flags("Mystery Land") == ()
+    # ohne Tag-Index entscheiden Familie und Manafarben
+    plain = {c["name"]: c for c in api.lands_of_deck(deck, found, catalog, "WUBR", "deck")["lands_all"]}
+    assert plain["Mount Doom"]["fixing"] and not plain["Mount Doom"]["utility"]
+    assert plain["Mystery Land"]["utility"] and plain["Rogue's Passage"]["utility"]
+
+
+def test_lands_of_deck_prices_every_land(monkeypatch):
+    """Auch Basics und Länder ohne Familie bekommen einen Preis (der Katalog enthält sie nicht)."""
+    monkeypatch.setattr(api, "_cheapest", lambda name, catalog, guide: {"Island": 0.05, "Mount Doom": 1.5}.get(name))
+    catalog = lands.build([land("Mount Doom", "Legendary Land", "{T}, Pay 1 life: Add {B} or {R}.", "BR")])
+    deck = Collection()
+    deck.add("Mount Doom", 1)
+    deck.add("Island", 1)
+    found = {match_key("Island"): Card("Island", "Basic Land — Island", "u", color_identity="U")}
+    rows = {c["name"]: c for c in api.lands_of_deck(deck, found, catalog, "UBR", "deck", prices=(None, None))["lands_all"]}
+    assert rows["Mount Doom"]["price"] == 1.5 and rows["Island"]["price"] == 0.05
+    from datetime import date
+    from mtg_utils.prices.models import PriceGuide, ProductPrice
+    guide = PriceGuide(date(2026, 1, 1), {7: ProductPrice(1.0, 4.0, 5.0, 12.0)})
+    printed = {"images": {"small": "s", "normal": "n"}, "images_back": None, "cardmarket_id": 7}
+    own = {match_key("Mount Doom"): {**printed, "foil": True}, match_key("Island"): {**printed, "foil": False}}
+    rows = {c["name"]: c for c in api.lands_of_deck(deck, found, catalog, "UBR", "deck", own, prices=(None, guide))["lands_all"]}
+    assert rows["Mount Doom"]["price"] == 12.0 and rows["Mount Doom"]["foil"] is True  # genau dieser Druck, Foil
+    assert rows["Island"]["price"] == 4.0 and "foil" not in rows["Island"]
+    assert api.lands_of_deck(deck, found, catalog, "UBR", "deck")["lands_all"][0]["price"] is None

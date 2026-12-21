@@ -61,6 +61,31 @@ FAMILIES = (
 FAMILY_BY_KEY = {f.key: f for f in FAMILIES}
 OTHER = "other"  # Länder ohne Familie: nur für die Manaquellen, nicht im Katalog
 
+# Überblick der Land-Base: Kategorien aus den Scryfall-Tags (die Familien kennt Scryfall nur teilweise)
+UTILITY_TAG = "utility-land"
+FIXING_TAGS = frozenset({"dual-land", "rainbow-land", "triland", "tricycle-land", "color-choose-land", "filterland"})
+FETCH_TAG = "fetchland"
+BASIC = "basic"
+
+
+def categories(kind: str, produced: str, slugs: frozenset[str] | None) -> dict[str, bool]:
+    """`fixing` (Mehrfarbig), `utility` und `fetch` eines Lands; sie dürfen sich überschneiden.
+
+    `slugs` sind die Tags der Karte samt Oberkategorien. Ohne sie (kein Tag-Index, Karte ohne Tags)
+    entscheiden Familie und Manafarben. Utility folgt dem Tag auch bei Dual-Land-Familien (Gainlands,
+    Surveil-Länder, Triomes tragen `utility-land` und gelten als Fixing und Utility).
+    """
+    if kind == BASIC:
+        return {"fixing": False, "utility": False, "fetch": False}
+    family = kind not in (OTHER, "fetch")
+    if not slugs:
+        return {"fixing": len(produced) > 1 or family, "utility": kind == OTHER and len(produced) < 2,
+                "fetch": kind == "fetch"}
+    return {"fixing": bool(slugs & FIXING_TAGS) or family,
+            "utility": UTILITY_TAG in slugs,
+            "fetch": FETCH_TAG in slugs or kind == "fetch"}
+
+
 _TAPPED = re.compile(r"enters (?:the battlefield )?tapped")
 _CHECK = re.compile(r"enters (?:the battlefield )?tapped unless you control an? \w+(?: or an? \w+)")
 _FILTER = re.compile(r"\{[wubrg]/[wubrg]\}, \{t\}: add")

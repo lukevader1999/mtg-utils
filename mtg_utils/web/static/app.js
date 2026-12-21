@@ -860,7 +860,7 @@ function exportCards(title, items) {
 function indicator(c) { return c.direct ? null : "über Kind-Tag"; }
 // Preis (günstigster Cardmarket-Trend) in den Ansichten, deren Karten aus dem Deck kommen; sonst setzt die Ansicht ihre eigene Plakette
 const priceOf = (card) => (["deck", "collection", "alltag", "overview"].includes(state.source)
-  ? (card.price != null ? eur(card.price) : state.sort === "price" ? "kein Preis" : null) : null);
+  ? (card.price != null ? eur(card.price) + (card.foil ? " F" : "") : state.sort === "price" ? "kein Preis" : null) : null);
 // Plakette auf der Karte: Kennzeichnung der Ansicht, dahinter der Preis
 const badge = (c, card) => [c.badge || indicator(c), priceOf(card)].filter(Boolean).join(" · ") || null;
 
@@ -868,7 +868,7 @@ function grid(items, keepOrder = false) {
   const cards = data().cards;
   return h("div", { class: "grid" }, (keepOrder ? items : sorted(items)).map((c) => {
     const card = cards[c.id];
-    const el = h("div", { class: "card" + (card.images ? "" : " noimg"), tabindex: 0, role: "button", "aria-label": card.name,
+    const el = h("div", { class: "card" + (card.images ? "" : " noimg") + (card.foil ? " foil" : ""), tabindex: 0, role: "button", "aria-label": card.name,
       onclick: () => showDetail(card), onkeydown: (e) => { if (e.key === "Enter") showDetail(card); } },
       card.images ? h("img", { src: card.images.normal, alt: card.name, loading: "lazy" }) : card.name,
       card.copies > 1 && h("span", { class: "copies" }, `×${card.copies}`),
@@ -895,7 +895,7 @@ function names(items, keepOrder = false) {
 // ---------- Vorschau und Detail ----------
 function hoverPreview(el, card) {
   const box = $("#preview");
-  el.addEventListener("mouseenter", () => { box.firstElementChild.src = card.images.normal; box.hidden = false; });
+  el.addEventListener("mouseenter", () => { box.firstElementChild.src = card.images.normal; box.classList.toggle("foil", !!card.foil); box.hidden = false; });
   el.addEventListener("mousemove", (e) => {
     const w = 300, hgt = 420;
     let x = e.clientX + 20, y = e.clientY - hgt / 3;
@@ -920,6 +920,7 @@ function showDetail(card, ctx = detailContext(card)) {
   let back = false;
   const img = dlg.querySelector(".detail-image img");
   const flip = $("#flip");
+  dlg.querySelector(".detail-image").classList.toggle("foil", !!card.foil);
   const setImage = () => {
     const src = back ? card.images_back : card.images;
     img.src = src ? src.normal : ""; img.alt = card.name; img.hidden = !src;

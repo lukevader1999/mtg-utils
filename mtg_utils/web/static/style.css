@@ -93,6 +93,11 @@ main.overview{grid-template-columns:1fr}
 #export-text{width:100%;font-family:ui-monospace,monospace;font-size:13px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--card-w,240px),1fr));gap:.6rem;padding:.2rem .8rem .8rem}
 .card{position:relative;cursor:pointer;border-radius:8px}
+/* Foil: dezenter, stehender Regenbogen-Glanz schräg über der Karte (Bild, Vorschau, Detailansicht) */
+.card.foil::after,#preview.foil::after,.detail-image.foil::after{content:"";position:absolute;left:0;right:0;top:0;aspect-ratio:488/680;border-radius:5%;pointer-events:none;
+  background:linear-gradient(115deg,transparent 28%,#ff4fd838 39%,#4ff0ff38 47%,#fff16a38 55%,#7dff8a2e 61%,transparent 72%);
+  mix-blend-mode:color-dodge}
+#preview.foil,.detail-image.foil{position:relative}#preview.foil{position:fixed}
 .card img{display:block;width:100%;aspect-ratio:488/680;border-radius:5%;background:var(--line)}
 .card .copies{position:absolute;top:4px;right:4px;background:#000c;color:#fff;border-radius:10px;padding:0 .45rem;font-size:12px}
 .card .ind{position:absolute;bottom:4px;left:4px;background:#000c;color:#fff;border-radius:4px;padding:0 .3rem;font-size:11px}
@@ -155,6 +160,9 @@ footer{padding:1rem;text-align:center;font-size:13px}
 #panels .muted{padding:.4rem .8rem}
 #ld-note{margin:.6rem 0}#ld-note progress{width:min(360px,80%)}#ld-note .err{color:#ff6b6b}#ld-note button{margin-left:.6rem}
 #lands h3{font-size:1rem;margin:1.2rem 0 .5rem}
+.ld-help{margin:.6rem 0 1.1rem}
+.ld-help summary{cursor:pointer;padding:.2rem 0}
+.ld-help p{margin:.5rem 0}
 .ld-table{width:100%;border-collapse:collapse;margin-bottom:1rem}
 .ld-table th,.ld-table td{padding:.35rem .6rem;border-top:1px solid var(--line);text-align:left;vertical-align:top}
 .ld-table thead th{font-size:12px;color:var(--muted);font-weight:600;border-top:none}
