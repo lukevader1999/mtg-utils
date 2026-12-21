@@ -424,13 +424,13 @@ def test_app_categories(app):
     deck_id = app.handle("POST", "/api/decks", {"text": CSV})[1]["id"]
     _, deck = app.handle("GET", f"/api/decks/{deck_id}")
     assert not deck["customized"] and deck["categories"][0]["name"] == "Länder"
-    mine = [{"name": " Ramp ", "tags": ["ramp", " ramp "], "type": "", "min": 8, "max": 12},
-            {"name": "Länder", "type": "Land", "min": "", "max": None}]
+    mine = [{"name": " Ramp ", "tags": ["ramp", " ramp "], "type": ""},
+            {"name": "Länder", "type": "Land"}]
     _, changed = app.handle("PUT", f"/api/decks/{deck_id}", {"categories": mine})
     assert changed["customized"]
     assert changed["categories"] == [
-        {"name": "Ramp", "tags": ["ramp"], "type": "", "min": 8, "max": 12},
-        {"name": "Länder", "tags": [], "type": "Land", "min": None, "max": None},
+        {"name": "Ramp", "tags": ["ramp"], "type": ""},
+        {"name": "Länder", "tags": [], "type": "Land"},
     ]
     assert app.handle("GET", f"/api/decks/{deck_id}")[1]["categories"] == changed["categories"]
     _, reset = app.handle("PUT", f"/api/decks/{deck_id}", {"categories": None})
@@ -439,9 +439,7 @@ def test_app_categories(app):
 
 @pytest.mark.parametrize("bad", [
     "x", [5], [{"name": "", "tags": ["a"]}], [{"name": "A"}],
-    [{"name": "A", "tags": ["a"], "min": 5, "max": 2}],
-    [{"name": "A", "tags": ["a"], "min": -1}], [{"name": "A", "tags": ["a"], "min": 1.5}],
-    [{"name": "A", "tags": ["a"], "min": True}], [{"name": "A", "tags": "a"}],
+    [{"name": "A", "tags": "a"}],
 ])
 def test_app_categories_invalid(app, bad):
     deck_id = app.handle("POST", "/api/decks", {"text": CSV})[1]["id"]
@@ -655,3 +653,42 @@ def test_build_adds_price_only_with_price_lists(index, catalog, guide):
     by_name = {c["name"]: c["price"] for c in priced["cards"]}
     assert by_name["Sol Ring"] is not None and by_name["Sol Ring"] > 0
     assert by_name["Unknown Card"] is None
+
+
+def test_app_deck_search(index, store):
+    seen = []
+
+    def fake_search(names, q):
+        seen.append((sorted(names), q))
+        return ["Wrath"]
+
+    app = App(index, fake_fetch, store, search=fake_search)
+    deck_id = app.handle("POST", "/api/decks", {"text": CSV})[1]["id"]
+    status, found = app.handle("GET", f"/api/decks/{deck_id}/search?q=t%3Alegendary++t%3Aartifact")
+    assert status == 200 and found == {"q": "t:legendary t:artifact", "names": ["Wrath"]}
+    assert seen[0][1] == "t:legendary t:artifact" and seen[0][0]
+    assert app.handle("GET", f"/api/decks/{deck_id}/search?q=")[1]["names"] == [] and len(seen) == 1
+    assert app.handle("GET", "/api/decks/nope/search?q=a")[0] == 404
+
+
+def test_deck_search_chunks_and_not_found():
+    from mtg_utils import deck_search
+    from mtg_utils.errors import MtgUtilsError
+
+    names = [f"Karte Nummer {i:03d} mit langem Namen" for i in range(60)]
+    queries = []
+
+    def request(url, not_found=""):
+        queries.append(url)
+        if len(queries) == 1:
+            return {"data": [{"name": "A"}], "has_more": True, "next_page": "page2"}
+        if url == "page2":
+            return {"data": [{"name": "B"}]}
+        raise MtgUtilsError(not_found)
+
+    found = deck_search.matching_names(names, "o:draw", delay=0, request=request)
+    assert found == ["A", "B"] and len(queries) > 2  # mehrere Teile, die leeren (404) zählen nicht
+    assert all(len(q) < 1400 for q in queries if q != "page2")
+    assert deck_search.matching_names(names, "  ", delay=0, request=request) == []
+    with pytest.raises(MtgUtilsError):
+        deck_search.check_query("x" * 400)

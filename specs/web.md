@@ -212,20 +212,26 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   Vereinigung (ODER) angezeigt werden. Das ist die Antwort auf Fragen wie „Karten, die
   Removal **und** Ramp sind“.
 - **Übersicht (Deckaufbau):** Reiter rechts neben „Deck“ und „Sammlung ohne Deck“, rein im Browser aus
-  den Daten des Decks berechnet. (1) **Kategorien** mit Anzahl (Kopien), Balken mit Zielbereich
-  und **Ampel**; ein Klick klappt die Karten der Kategorie auf. Eine Kategorie sind Tags (Slugs,
+  den Daten des Decks berechnet. (1) **Suche im Deck:** Eingabe in der Scryfall-Syntax (Enter oder „Suchen“, Link zur Syntax-Hilfe).
+  `GET /api/decks/{id}/search?q=` fragt `cards/search` bei Scryfall mit `(!"Name" or …) (Ausdruck)` ab,
+  in Teilen unter 1000 Zeichen (`mtg_utils/deck_search.py`), und liefert die Namen der passenden Karten.
+  Gesendet werden nur die Kartennamen des Decks und der Ausdruck (höchstens 300 Zeichen); Scryfall-Fehler
+  (z. B. unbekanntes Stichwort) erscheinen im Wortlaut. Dazu Kartentyp-Knöpfe (Artefakt, Kreatur, Verzauberung,
+  Instant, Sorcery, Planeswalker, Land, je mit Anzahl im Deck), die ohne Anfrage
+  sofort filtern. Alle Filter gelten zugleich; ohne Filter erscheint nur ein Hinweis, mit Filter die Treffer
+  als Kartenliste (Bilder oder Namen, Exportieren).
+  (2) **Kategorien** nur mit Anzahl (Kopien), ohne Balken, Zielbereich und Ampel; ein Klick klappt die
+  Karten der Kategorie auf. Eine Kategorie sind Tags (Slugs,
   Kind-Tags zählen mit, direkt oder über Kind) und/oder ein Kartentyp (Wort in der Typzeile,
   bei doppelseitigen Karten jede Seite); eine Karte zählt in jeder passenden Kategorie, die Summen
-  ergeben also nicht 100. Standard (Commander, `DEFAULT_CATEGORIES` in `web/config.py`):
-  Länder 36–38, Ramp 10–12, Karten ziehen 10–12, Punktuelle Removal 8–10, Board Wipes 2–4,
-  Schutz 3–5, Recursion 3–5, Tutoren (nur zählen). Ampel: grün im Bereich, gelb bis 2 daneben,
-  rot weiter weg; ohne Zielbereich keine Ampel (Farbe nie allein: Beschriftung am Punkt).
-  (2) **Kartentypen**, jede Karte genau einmal nach Hauptart (Land, Kreatur, Planeswalker,
+  ergeben also nicht 100. Standard (`DEFAULT_CATEGORIES` in `web/config.py`): Länder, Ramp,
+  Karten ziehen, Punktuelle Removal, Board Wipes, Schutz, Recursion, Tutoren.
+  (3) **Kartentypen**, jede Karte genau einmal nach Hauptart (Land, Kreatur, Planeswalker,
   Schlacht, Instant, Sorcery, Artefakt, Verzauberung; bei doppelseitigen Karten die Vorderseite).
-  (3) **Manakurve** 0 bis 7+ ohne Länder, mit Durchschnitt. Hinweis, wenn das Deck nicht 100 Karten hat.
-  „Kategorien anpassen“ bearbeitet Name, Tags, Typ und Zielbereich, ergänzt und löscht Zeilen
+  (4) **Manakurve** 0 bis 7+ ohne Länder, mit Durchschnitt. Hinweis, wenn das Deck nicht 100 Karten hat.
+  „Kategorien anpassen“ bearbeitet Name, Tags und Typ, ergänzt und löscht Zeilen
   oder stellt den Standard wieder her. Die Anpassung gilt **je Deck** und liegt im Deck auf
-  dem Server (wie die Deck-Blacklist). Nur Commander-Richtwerte; andere Formate nicht im Umfang.
+  dem Server (wie die Deck-Blacklist). 
 - **Ladeanzeige:** Dauert das Laden der Sammlung (kein Zwischenspeicher), ersetzt eine deutliche
   Anzeige mit Fortschrittsbalken, Sekundenzähler und Hinweis die Ansicht (statt der alten Ansicht
   stehen zu lassen). Ein Wechsel auf „Deck“ ist währenddessen möglich; ein Fehler meldet sich in

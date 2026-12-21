@@ -69,11 +69,14 @@ Auch hier gibt es keine Anmeldung, den Container nicht ins offene Netz stellen.
    offene Netz stellen.
 5. Das Suchfeld oben rechts findet Karten im Deck und in der Sammlung oder bei Scryfall (auch
    beliebige Karten, Name darf ungenau sein) und zeigt ihre Tags und Oberkategorien.
-6. „Deck-Analyse“ zeigt die Zusammensetzung des Decks: Kategorien (Länder, Ramp, Karten ziehen,
-   Removal, Board Wipes, Schutz, Recursion, Tutoren) mit Anzahl, Zielbereich und Ampel
-   (Richtwerte für Commander), dazu Kartentypen und Manakurve. Ein Klick auf eine Kategorie
-   zeigt ihre Karten. „Kategorien anpassen“ ändert Tags und Zielbereiche je Deck. Sie werden wie
-   die Blacklist auf dem Server gespeichert.
+6. „Deck-Analyse“ beginnt mit einer Suche im Deck in der **Scryfall-Syntax** (z. B.
+   `t:legendary t:artifact`, `o:"draw a card"`, `otag:ramp`, `c:g mv<=2`); sie läuft bei Scryfall,
+   beschränkt auf die Karten des Decks (gesendet werden nur diese Namen und dein Suchausdruck).
+   Dazu Kartentypen (Artefakt, Kreatur, …) als sofortige Filter, die zugleich gelten. Darunter stehen die
+   Kategorien (Länder, Ramp, Karten ziehen, Removal, Board Wipes, Schutz, Recursion, Tutoren)
+   nur mit ihrer Anzahl, dazu Kartentypen und Manakurve. Ein Klick auf eine Kategorie zeigt ihre
+   Karten. „Kategorien anpassen“ ändert Tags und Typ je Deck. Sie werden wie die Blacklist auf
+   dem Server gespeichert.
 7. „EDHREC“ (ganz rechts): Commander wählen (je Deck gespeichert), dann stehen die beliebtesten
    Karten dieses Commanders bei EDHREC nach Typ sortiert da, absteigend nach **Lift** (oder
    Synergie/Verbreitung; der Pfeil neben jeder Sortierung kehrt die Richtung um), mit „Im Deck“ und „Besitz“; „Bei EDHREC ansehen“ öffnet die Seite des Commanders. Führt der Commander einen Precon an,

@@ -13,6 +13,7 @@ const state = {
   scope: "deck",       // zuletzt gewählter Bereich des Tabs „Tags“: "deck", "collection" oder "alltag"
   allData: null, allRes: {}, allLoading: new Set(), allErr: {}, // „Alle Karten des Tags“: je geöffnetem Tag nachgeladen
   browse: "cards",     // zuletzt gewählte Quelle des Tabs „Sammlung durchsuchen“: "cards" oder "tag"
+  ovQuery: "", ovTypes: new Set(), ovFound: null, ovBusy: false, ovError: "",  // Suche der Deck-Analyse
   openCats: new Set(),  // aufgeklappte Kategorien der Übersicht
   coll: null,           // Antwort für "collection", wird beim ersten Öffnen geladen
   edhrec: null,         // Antwort für "edhrec" (Commander des Decks), wird beim ersten Öffnen geladen
@@ -626,34 +627,65 @@ function categoryItems(cat) {
   return [...ids].map((id) => ({ id, direct: true }));
 }
 
-function light(n, cat) {
-  if (cat.min == null && cat.max == null) return null;
-  const lo = cat.min ?? 0, hi = cat.max ?? Infinity;
-  const away = n < lo ? lo - n : n > hi ? n - hi : 0;
-  return away === 0 ? "ok" : away <= 2 ? "warn" : "bad";
-}
-const LIGHT_TEXT = { ok: "im Zielbereich", warn: "knapp daneben", bad: "weit vom Zielbereich" };
-const rangeText = (c) => (c.min == null && c.max == null ? "" : `Ziel ${c.min ?? 0}–${c.max ?? "∞"}`);
-
 function categoryRow(cat) {
   const cards = data().cards;
   const items = categoryItems(cat);
   const n = items.reduce((sum, c) => sum + cards[c.id].copies, 0);
-  const status = light(n, cat);
-  const scale = Math.max(n, cat.max ?? 0, cat.min ?? 0, 1) * 1.15;
-  const track = h("div", { class: "track" },
-    status && h("div", { class: "band", style: `left:${(cat.min ?? 0) / scale * 100}%;width:${(((cat.max ?? scale) - (cat.min ?? 0)) / scale) * 100}%` }),
-    h("div", { class: "fill", style: `width:${n / scale * 100}%` }));
   const el = h("details", { class: "cat", open: state.openCats.has(cat.name) },
-    h("summary", {}, h("span", {}, cat.name), track, h("span", { class: "n" }, n),
-      h("span", { class: "range" }, rangeText(cat)),
-      h("span", { class: "light " + (status || ""), role: "img", "aria-label": status ? LIGHT_TEXT[status] : "kein Zielbereich", title: status ? LIGHT_TEXT[status] : "kein Zielbereich" })));
+    h("summary", {}, h("span", {}, cat.name), h("span", { class: "n" }, n)));
   el.addEventListener("toggle", () => {
     if (el.open) { state.openCats.add(cat.name); if (!el.querySelector(".grid,.names")) el.append(state.view === "images" ? grid(items) : names(items)); }
     else state.openCats.delete(cat.name);
   });
   if (el.open) el.append(state.view === "images" ? grid(items) : names(items));
   return el;
+}
+
+// Suche im Deck: Scryfall-Syntax (läuft bei Scryfall, eingeschränkt auf die Karten des Decks) und Kartentypen als sofortige UND-Filter
+const SEARCH_TYPES = [["Artifact", "Artefakt"], ["Creature", "Kreatur"], ["Enchantment", "Verzauberung"], ["Instant", "Instant"],
+  ["Sorcery", "Sorcery"], ["Planeswalker", "Planeswalker"], ["Land", "Land"]];
+
+function searchMatches() {
+  const types = [...state.ovTypes].map(wordRe);
+  if (!state.ovFound && !types.length) return null;
+  const names = state.ovFound?.names;
+  return data().cards.map((c, id) => ({ c, id })).filter(({ c }) =>
+    (!names || c.name.split(" // ").concat(c.name).some((n) => names.has(n.toLowerCase()))) && types.every((re) => re.test(c.type_line)))
+    .map(({ id }) => ({ id, direct: true }));
+}
+
+async function runSearch() {
+  const q = $("#ov-query").value.trim();
+  state.ovQuery = q; state.ovError = "";
+  if (!q) { state.ovFound = null; renderSearchResults(); return; }
+  state.ovBusy = true; renderSearchResults();
+  try {
+    const res = await call("GET", `/api/decks/${state.deck.id}/search?q=${encodeURIComponent(q)}`);
+    state.ovFound = { q, deck: state.deck.id, names: new Set(res.names.flatMap((n) => [n.toLowerCase(), ...n.split(" // ").map((f) => f.toLowerCase())])) };
+  } catch (e) { state.ovError = e.message; state.ovFound = null; }
+  state.ovBusy = false; renderSearchResults();
+}
+
+function renderSearchResults() {
+  const items = searchMatches();
+  const pending = $("#ov-query").value.trim() !== (state.ovFound?.q ?? "");
+  $("#ov-search").disabled = state.ovBusy;
+  $("#ov-note").textContent = state.ovBusy ? "Suche bei Scryfall …" : state.ovError ? "" : pending && $("#ov-query").value.trim() ? "Enter drücken oder „Suchen“ klicken." : "";
+  $("#ov-error").textContent = state.ovError;
+  $("#ov-results").replaceChildren(items === null
+    ? h("p", { class: "muted" }, state.ovBusy || state.ovError ? "" : "Scryfall-Suche im Deck, z. B. t:legendary t:artifact, o:\"draw a card\", otag:ramp, c:g mv<=2, is:commander. Dazu Kartentypen anklicken (t:legendary gehört in die Suche).")
+    : items.length ? panel("Treffer", items, null, false, null) : h("p", { class: "muted" }, "Keine Karte im Deck passt."));
+}
+
+function renderSearch() {
+  const cards = data().cards;
+  $("#ov-chips").replaceChildren(...SEARCH_TYPES.map(([type, label]) => {
+    const re = wordRe(type), n = cards.filter((c) => re.test(c.type_line)).reduce((sum, c) => sum + c.copies, 0);
+    return h("button", { type: "button", class: "chip", "aria-pressed": state.ovTypes.has(type),
+      onclick: () => { state.ovTypes.has(type) ? state.ovTypes.delete(type) : state.ovTypes.add(type); renderSearch(); } },
+      `${label} `, h("span", { class: "muted" }, n));
+  }));
+  renderSearchResults();
 }
 
 function primaryType(card) {
@@ -667,6 +699,9 @@ const TYPE_NAMES = { Land: "Länder", Creature: "Kreaturen", Planeswalker: "Plan
 function renderOverview() {
   const d = data();
   $("#ov-total").textContent = `${d.total} Karten` + (d.total !== 100 ? " (Commander: 100)" : "");
+  if (state.ovFound && state.ovFound.deck !== state.deck.id) { state.ovFound = null; state.ovQuery = ""; state.ovError = ""; }
+  $("#ov-query").value = state.ovQuery;
+  renderSearch();
   $("#ov-cats").replaceChildren(...state.deck.categories.map(categoryRow));
   const byType = {};
   const curve = Array(8).fill(0);
@@ -688,12 +723,11 @@ function renderOverview() {
 }
 
 // ---------- Kategorien anpassen (je Deck, auf dem Server gespeichert) ----------
-function catEditRow(c = { name: "", tags: [], type: "", min: null, max: null }) {
+function catEditRow(c = { name: "", tags: [], type: "" }) {
   const input = (v, props = {}) => h("input", { value: v ?? "", ...props });
   return h("tr", {},
     h("td", {}, input(c.name, { "aria-label": "Name" })), h("td", {}, input((c.tags || []).join(", "), { "aria-label": "Tags" })),
-    h("td", {}, input(c.type, { "aria-label": "Typ" })), h("td", {}, input(c.min, { type: "number", min: 0, "aria-label": "Min" })),
-    h("td", {}, input(c.max, { type: "number", min: 0, "aria-label": "Max" })),
+    h("td", {}, input(c.type, { "aria-label": "Typ" })),
     h("td", {}, h("button", { type: "button", "aria-label": "Zeile löschen", onclick: (e) => e.target.closest("tr").remove() }, "×")));
 }
 function openCategories() {
@@ -709,10 +743,9 @@ async function putCategories(value) {
   } catch (e) { $("#cat-info").textContent = e.message; }
 }
 function saveCategories() {
-  const num = (v) => (v.trim() === "" ? null : Number(v));
   putCategories([...document.querySelectorAll("#cat-table tbody tr")].map((tr) => {
-    const [name, tags, type, min, max] = [...tr.querySelectorAll("input")].map((i) => i.value);
-    return { name, tags: tags.split(",").map((t) => t.trim()).filter(Boolean), type, min: num(min), max: num(max) };
+    const [name, tags, type] = [...tr.querySelectorAll("input")].map((i) => i.value);
+    return { name, tags: tags.split(",").map((t) => t.trim()).filter(Boolean), type };
   }));
 }
 
@@ -1134,6 +1167,9 @@ async function init() {
   for (const b of document.querySelectorAll("#tr-view button")) b.onclick = () => { state.view = b.dataset.view; writeHash(); render(); };
   initMine();
   initLands();
+  $("#ov-query").oninput = () => { if (!$("#ov-query").value.trim()) { state.ovFound = null; state.ovError = ""; } renderSearchResults(); };
+  $("#ov-query").onkeydown = (e) => { if (e.key === "Enter") runSearch(); };
+  $("#ov-search").onclick = runSearch;
   $("#edit-categories").onclick = openCategories;
   $("#categories-close").onclick = () => $("#categories").close();
   $("#cat-add").onclick = () => $("#cat-table tbody").append(catEditRow());
