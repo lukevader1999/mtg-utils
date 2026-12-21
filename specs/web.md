@@ -81,6 +81,7 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
 | `GET /api/franchises` | `{set, franchises: [{key, name, count, query, note}]}`: SLD-Franchises mit fertigem Scryfall-Filter |
 | `GET /api/sets/<code>/treatments[?owned=1][&refresh=1][&q=<filter>]` | Alle Drucke des Sets (jede Variante einzeln) im Format von `data` (`cards`, je Karte `copies` = 1) mit `number`, `rarity`, `treatments` (Schlüssel), `finishes`, `price`, `price_foil`, `cardmarket_uri`; dazu `set {code, name, released}`, `treatments [{key, label, count}]`, `price_date`, `fetched`, `owned_known`, `query` (der verwendete Zusatzfilter). Mit `owned=1` hat jede Karte `owned {print, any}`: Anzahl genau dieses Drucks (Edition + Collector Number) und der Karte in irgendeinem Druck. Ungültiger Code `400`, Set ohne Karten `404` |
 | `GET /api/treatments/blacklist`, `PUT` | `{keys: [...]}`: in der Treatments-Tabelle ausgeblendete Treatments (Schlüssel, für alle Sets); `PUT` mit `{keys}` ersetzt die Liste; gespeichert in `treatment_blacklist.json` |
+| `GET /api/lands[?deck=<id>]` | Reiter „Land-Base“ (Details in [lands.md](lands.md)): `cards` (Katalog aller Landfamilien, je Karte einmal, mit `family`, `colors`, `legal` (Formate oder `null`), `price`, `cardmarket_uri`), `families`, `formats`, `legality_known`, `prices_known`; mit `deck` zusätzlich `deck {colors, colors_source, lands, sources, cards, lands_all}` (Farben des Commanders, sonst der Deck-Karten; Landanzahl, Manaquellen je Farbe, Länder des Decks mit Kategorie). Unbekanntes Deck `404`, Index noch nicht gebaut `400` |
 | `GET /api/card?name=<text>` | Eine beliebige Karte nach (unscharfem) Namen bei Scryfall (`cards/named?fuzzy=`), im Kartenformat von `data` ohne `id`/`copies`, plus `direct` und `inherited` (Tags `{slug, label}`); Treffer werden zwischengespeichert; unbekannt oder mehrdeutig: `400` |
 | `GET /api/blacklist` | `{patterns, default, customized}` |
 | `PUT /api/blacklist` | `{patterns: [...]}` setzt die Liste, `null` stellt den Standard wieder her |
@@ -245,7 +246,8 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   (führende Nullen egal) und braucht keine Scryfall-Abfragen. „Exportieren“ nennt jede Karte einmal (`1 Name`),
   z. B. für Cardmarket-Wants. Die Drucke eines Sets liegen 24 Stunden in `.cache/sets/`. Beim Laden zeigt ein Balken den Fortschritt (geladene von erwarteten Drucken, vergangene und geschätzte Restzeit); der Browser fragt dazu alle 0,5 s `GET /api/sets/{code}/progress[?q=…]` ab. Jedes geöffnete Treatment hat ein „×“ zum Schließen. Je Zeile blendet „⊘“ (beim Überfahren) das Treatment in der Tabelle aus (Anzeige-Blacklist für alle Sets, auf dem Server gespeichert); unter der Tabelle stellt „Ausgeblendet (n)“ es wieder her. Die Karten bleiben in „Alle Drucke“. Der Reiter braucht
   wie alle ein geladenes Deck. An Scryfall geht nur der Set-Code.
-- **Sammlung ohne Deck:** Umschalter „Deck / Meine Sammlung / Sammlung ohne Deck / Übersicht / EDHREC / Treatments“ (dazu der Reiter „Tag“, sobald ein Tag mit „Alle Karten“ geöffnet wurde) über der Ansicht. Dieselbe
+- **Land-Base-Reiter (ganz rechts):** Ganz oben Landanzahl und Manaquellen je Farbe, aufgeschlüsselt nach Art (Basics, Familien, Sonstige); eine Kategorie anklicken zeigt ihre Länder darunter (immer nur eine). Darunter die Dual-Land-Tabelle des Decks (Lücken je Familie und Farbpaar) und der Katalog nach Landfamilien mit Filtern (Farben, Familie, Format, Budget). Der Katalog geht auch ohne Deck (`#source=lands`). Siehe [lands.md](lands.md).
+- **Sammlung ohne Deck:** Umschalter „Deck / Meine Sammlung / Sammlung ohne Deck / Übersicht / EDHREC / Treatments / Land-Base“ (dazu der Reiter „Tag“, sobald ein Tag mit „Alle Karten“ geöffnet wurde) über der Ansicht. Dieselbe
   Tag-Ansicht (Akkordeon, Bilder, Blacklist, UND/ODER) für die Karten, die du besitzt, aber
   nicht im Deck hast. Ein Haken „nur Farbidentität des Decks“ (Standard an) begrenzt auf spielbare
   Karten. Die Tag-Überschrift zeigt zusätzlich, wie viele Karten dieses Tags schon im Deck sind.
@@ -282,11 +284,11 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
                   `web_prints.json`, `web_oracles.json`, 7 Tage), Preise, Tags
       (im Paketstamm: edhrec.py: EDHREC-Seiten, Parser, dauerhafter Speicher; precons.py: Precon-Listen von MTGJSON;
        sets.py: Sets und Drucke bei Scryfall mit Zwischenspeicher; treatments.py: Treatments eines Drucks;
-       franchises.py: SLD-Franchises von Hand)
+       franchises.py: SLD-Franchises von Hand; lands.py: Landfamilien und Katalog aus dem Kartenindex)
       lookup.py   Kartenabfrage bei Scryfall mit Zwischenspeicher (Speicher und `.cache/`)
       source.py   Sammlung: neuester Moxfield-Export, mit Zwischenspeicher je Dateiänderung; Cardmarket-Preisliste
       server.py   HTTP-Schicht (`http.server`), Größenlimit, statische Dateien
-      static/     index.html, app.js, browse.js (Meine Sammlung, Tag-Ansicht), style.css
+      static/     index.html, app.js, browse.js (Meine Sammlung, Tag-Ansicht), lands.js (Land-Base), style.css
 - `api.py` ruft `deck/count.py`, `tags` und `cards` auf und ändert diese nicht, außer dass
   `cards.py` zusätzlich Bild-URIs, Manakosten, Mana-Wert und EDHREC-Rang liefert (Rückseite über
   `card_faces`) und `fetch_named` (eine Karte per unscharfem Namen) bekommt. Bestehende Aufrufer
@@ -302,6 +304,7 @@ Karten-Abfrager:
   beim Öffnen, Blacklist-Grenzen, Routen und Methoden.
 - `tests/test_browse.py` (Sammlung und Tag-Ansicht), `tests/test_precons.py`, `tests/test_treatments.py`
   (Sets, Treatments, Franchises, Fortschritt).
+- `tests/test_lands.py`: Klassifikation der Landfamilien, Katalog, Manaquellen (Fetchlands und Farbidentität), Route `/api/lands`.
 - `tests/test_edhrec.py`: Slug, Parser (Gruppen, Dubletten, unerwartetes Format), Speicher (frisch,
   abgelaufen, Neustart, gespeicherte Daten bei Fehler oder neuem Format, beschädigte Datei);
   `test_web.py`: Commander wählen, Route, Fehler.

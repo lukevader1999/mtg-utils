@@ -7,7 +7,7 @@ beschreibt, was für alles gilt; die fachlichen Regeln stehen in eigenen Dateien
 
 | Thema | Spec | Stand |
 | ----- | ---- | ----- |
-| `serve`: Deck-Tags mit Kartenbildern, Deckaufbau-Übersicht, Sammlung ohne Deck, Meine Sammlung, Alle Karten eines Tags, EDHREC, Treatments eines Sets mit Cardmarket-Preisen, Kartensuche, Export | [specs/web.md](specs/web.md) | umgesetzt |
+| `serve`: Deck-Tags mit Kartenbildern, Deckaufbau-Übersicht, Sammlung ohne Deck, Meine Sammlung, Alle Karten eines Tags, EDHREC, Treatments eines Sets mit Cardmarket-Preisen, Land-Base (Manaquellen, Dual-Land-Familien), Kartensuche, Export | [specs/web.md](specs/web.md) | umgesetzt |
 | Funktions-Tags (Scryfall Oracle Tags) laden und indizieren | [specs/tags.md](specs/tags.md) | umgesetzt |
 | Datenquellen: Herkunft, Gültigkeit, Ablage, Ausfallverhalten | [specs/data-sources.md](specs/data-sources.md) | Entwurf |
 | Betrieb als Docker-Container (Umgebungsvariablen, `/healthz`, Image, CI); noch nichts davon im Code | [specs/deploy.md](specs/deploy.md) | Entwurf |
@@ -47,6 +47,7 @@ macOS:
       precons.py      Precon-Kartenlisten von MTGJSON, dauerhafter Speicher (specs/web.md)
       sets.py         Sets und ihre Drucke bei Scryfall, Zwischenspeicher (specs/web.md)
       treatments.py   Treatments eines Drucks: Showcase, Borderless, Surge Foil … (specs/web.md)
+      lands.py        Landfamilien (Shock-, Check-, Fetchlands …), Farben, Manaquellen, Katalog (specs/lands.md)
       franchises.py   SLD-Franchises als Nummernbereiche, von Hand gepflegt (specs/web.md)
       collection/     Sammlung: neutrales Modell, Adapter für den Moxfield-Export
       deck/           Tag-Zählung eines Decks, Standard-Blacklist

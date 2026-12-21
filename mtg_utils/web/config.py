@@ -40,3 +40,4 @@ MAX_TARGET = 200
 EDHREC_DIR = "edhrec"  # im Datenordner: Rohdaten je Commander, werden nie automatisch gelöscht
 PRECONS_DIR = "precons"  # im Datenordner: Kartennamen je Precon, ändern sich nicht
 CARDMARKET_PRODUCT_URL = "https://www.cardmarket.com/en/Magic/Products?idProduct={id}"
+CARDMARKET_SEARCH_URL = "https://www.cardmarket.com/en/Magic/Products/Search?searchString={name}"

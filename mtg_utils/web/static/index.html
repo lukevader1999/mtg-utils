@@ -32,7 +32,7 @@
 
 <nav id="sourcebar" hidden>
   <div class="seg" id="source-seg">
-    <button type="button" data-source="deck" title="Karten nach Tags: die des Decks oder Kandidaten aus deiner Sammlung">Tags</button><button type="button" data-source="cards" title="Deine Sammlung oder alle Karten eines Tags filtern und sortieren">Sammlung durchsuchen</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Deck-Analyse</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC-Tipps</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button>
+    <button type="button" data-source="deck" title="Karten nach Tags: die des Decks oder Kandidaten aus deiner Sammlung">Tags</button><button type="button" data-source="cards" title="Deine Sammlung oder alle Karten eines Tags filtern und sortieren">Sammlung durchsuchen</button><button type="button" data-source="overview" title="Zusammensetzung des Decks: Kategorien, Typen, Manakurve">Deck-Analyse</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC-Tipps</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button><button type="button" data-source="lands" title="Manabasis des Decks: Landanzahl, Manaquellen je Farbe, Dual-Land-Familien und Katalog mit Preisen">Land-Base</button>
   </div>
   <div id="card-search-box">
     <input id="card-search" type="search" placeholder="Karte suchen, Tags ansehen …" autocomplete="off" aria-label="Karte suchen">
@@ -179,6 +179,25 @@
     <div id="tr-summary"></div>
     <div id="tr-panels"></div>
   </section>
+  <section id="lands" hidden>
+    <div class="ov-head"><h2>Land-Base</h2><span id="ld-info" class="muted"></span></div>
+    <div id="ld-mana"></div>
+    <div class="toolbar">
+      <label class="muted">Format <select id="ld-format"></select></label>
+      <label class="muted">Budget (höchstens, €) <input id="ld-budget" type="number" min="0" step="0.5" placeholder="egal"></label>
+      <label class="muted">Farben <select id="ld-pair"></select></label>
+      <label class="muted">Familie <select id="ld-family"></select></label>
+      <button id="ld-reset" type="button">Filter zurücksetzen</button>
+      <div class="seg" id="ld-view"><button type="button" data-view="images">Bilder</button><button type="button" data-view="names">Namen</button></div>
+    </div>
+    <div id="ld-note" role="status"></div>
+    <h3>Dual-Lands im Deck nach Familie</h3>
+    <div id="ld-deck"></div>
+    <div id="ld-gap"></div>
+    <h3>Katalog nach Landfamilien</h3>
+    <p class="muted">Format und Budget gelten auch für die Deck-Tabelle. Ein Klick auf eine Familie zeigt ihre Karten. Preise: günstigster Cardmarket-Trend je Karte, jede Karte zählt einmal.</p>
+    <div id="ld-catalog"></div>
+  </section>
 </main>
 
 <footer class="muted">Kartendaten und Bilder: <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a> · Preise: <a href="https://www.cardmarket.com" target="_blank" rel="noopener">Cardmarket</a></footer>
@@ -220,6 +239,7 @@
   </div>
 </dialog>
 <script src="/static/browse.js"></script>
+<script src="/static/lands.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

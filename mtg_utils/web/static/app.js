@@ -43,7 +43,7 @@ function renderTagHint() {
   if (!$("#status").style.color) status("");
 }
 const data = () => (state.source === "alltag" ? allData() : state.source === "collection" ? state.coll : state.source === "edhrec" ? state.edhrec?.data
-  : state.source === "treatments" ? state.trData : ["cards", "tag"].includes(state.source) ? mcData() : state.deck?.data);
+  : state.source === "treatments" ? state.trData : state.source === "lands" ? ld.ds : ["cards", "tag"].includes(state.source) ? mcData() : state.deck?.data);
 
 async function call(method, url, body) {
   const res = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -196,7 +196,7 @@ function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   state.open = (p.get("open") || "").split(",").filter(Boolean);
   state.view = p.get("view") === "names" ? "names" : "images";
-  state.source = ["cards", "collection", "alltag", "overview", "edhrec", "treatments", "tag"].includes(p.get("source")) ? p.get("source") : "deck";
+  state.source = ["cards", "collection", "alltag", "overview", "edhrec", "treatments", "lands", "tag"].includes(p.get("source")) ? p.get("source") : "deck";
   if (p.get("tag")) state.tagSlug = state.tagLabel = p.get("tag");
   if (state.source === "tag" && !state.tagSlug) state.source = "deck";
   if (p.get("set")) state.trSet = p.get("set").toLowerCase();
@@ -239,8 +239,9 @@ async function fetchCollection() {
 }
 
 function render() {
-  $("#edhrec").hidden = $("#treatments").hidden = $("#mycards").hidden = true;
-  $("#app").hidden = $("#sourcebar").hidden = !state.deck?.data;
+  $("#edhrec").hidden = $("#treatments").hidden = $("#mycards").hidden = $("#lands").hidden = true;
+  // Der Landkatalog braucht kein Deck
+  $("#app").hidden = $("#sourcebar").hidden = !state.deck?.data && state.source !== "lands";
   if (["deck", "collection", "alltag"].includes(state.source)) state.scope = state.source;
   if (["cards", "tag"].includes(state.source)) state.browse = state.source;
   const inTags = ["deck", "collection", "alltag"].includes(state.source), inBrowse = ["cards", "tag"].includes(state.source);
@@ -248,6 +249,7 @@ function render() {
   $("#scope-seg").hidden = !inTags; $("#mcsource-seg").hidden = !inBrowse;
   for (const b of document.querySelectorAll("#scope-bar .seg button")) b.setAttribute("aria-pressed", b.dataset.scope === state.source);
   $("#tag-hint").hidden = true;
+  if (state.source === "lands") { hideLoading(); renderLandsTab(); return; }
   if (!state.deck?.data) { hideLoading(); return; }
   if (state.source === "tag" && !state.tagSlug) { renderTagHint(); return; }
   if (state.source === "collection" && !state.coll) {
@@ -909,7 +911,7 @@ function hoverPreview(el, card) {
 // „Alle Karten des Tags“: Tags der Karte stammen aus der Antwort ihres Tags (Karten dort mit eigener Nummerierung)
 const detailContext = (card) => (state.source === "alltag" && card.src
   ? { ds: state.allRes[card.src], where: "edhrec" }
-  : { ds: data(), where: ["cards", "tag", "collection", "edhrec", "treatments"].includes(state.source) ? state.source : "deck" });
+  : { ds: data(), where: ["cards", "tag", "collection", "edhrec", "treatments", "lands"].includes(state.source) ? state.source : "deck" });
 
 function showDetail(card, ctx = detailContext(card)) {
   if (card.src) card = { ...card, id: card.origId };
@@ -932,10 +934,10 @@ function showDetail(card, ctx = detailContext(card)) {
   $("#detail-mox").href = moxfieldUrl(card);
 
   const extra = $("#detail-extra");
-  extra.replaceChildren(...(ctx.where === "treatments" ? treatmentDetail(card) : ["cards", "tag"].includes(ctx.where) ? mcDetail(card) : []));
+  extra.replaceChildren(...(ctx.where === "treatments" ? treatmentDetail(card) : ctx.where === "lands" ? landDetail(card) : ["cards", "tag"].includes(ctx.where) ? mcDetail(card) : []));
   const groups = ctx.external
     ? { direct: ctx.external.direct, inherited: ctx.external.inherited }
-    : ctx.where === "treatments" ? { direct: [], inherited: [] }
+    : ["treatments", "lands"].includes(ctx.where) ? { direct: [], inherited: [] }
     : Object.fromEntries(["direct", "inherited"].map((kind) => [kind,
         ctx.ds.tags.filter((t) => t.kind === kind && t.cards.some((c) => c.id === card.id)).map((t) => ({ slug: t.slug, label: t.label }))]));
   const chip = (kind, t) => (ctx.external || ["edhrec", "cards", "tag"].includes(ctx.where)) && state.deck?.data
@@ -952,7 +954,7 @@ function showDetail(card, ctx = detailContext(card)) {
         } }, t.label);
   const box = $("#detail-tags");
   box.replaceChildren();
-  if (ctx.where === "treatments") { dlg.showModal(); return; }
+  if (["treatments", "lands"].includes(ctx.where)) { dlg.showModal(); return; }
   for (const [kind, title] of [["direct", "Tags"], ["inherited", "Oberkategorien"]]) {
     const list = groups[kind];
     const shown = list.filter((t) => !hiddenBy(t.slug)), hidden = list.filter((t) => hiddenBy(t.slug));
@@ -1130,6 +1132,7 @@ async function init() {
   $("#tr-dir").onclick = () => { state.trRev = !state.trRev; render(); };
   for (const b of document.querySelectorAll("#tr-view button")) b.onclick = () => { state.view = b.dataset.view; writeHash(); render(); };
   initMine();
+  initLands();
   $("#edit-categories").onclick = openCategories;
   $("#categories-close").onclick = () => $("#categories").close();
   $("#cat-add").onclick = () => $("#cat-table tbody").append(catEditRow());

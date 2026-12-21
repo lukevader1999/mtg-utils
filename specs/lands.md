@@ -1,6 +1,6 @@
 # Dual-Lands-Tab
 
-**Entwurf.** Der Tab hilft beim Deckbau und Einkaufen: Er zeigt, welche Arten von Dual-Lands im aktuellen Deck liegen, welche Farbpaare pro Art fehlen und welche Karten diese Lücken füllen könnten. Außerdem bietet er eine Übersicht der verschiedenen Dual-Lands-Familien, ihrer Konditions und der jeweiligen Preiskategorien.
+**Umgesetzt** (Tab „Land-Base“, `mtg_utils/lands.py`). Der Tab hilft beim Deckbau und Einkaufen: Er zeigt, welche Arten von Dual-Lands im aktuellen Deck liegen, welche Farbpaare pro Art fehlen und welche Karten diese Lücken füllen könnten. Außerdem bietet er eine Übersicht der verschiedenen Dual-Lands-Familien, ihrer Konditions und der jeweiligen Preiskategorien.
 
 ## Manabasis des aktuellen Decks
 
@@ -13,3 +13,13 @@
 - Die Übersicht zeigt eine Zeile pro Landfamilie mit ihrem Durchschnittspreis und der "Mechanik" bzw. "Spielbedingung" der Dual-Land-Familie. Der Durchschnitt basiert auf den verfügbaren Cardmarket-Trendpreisen in Euro. Jede Karte zählt einmal, unabhängig von der Anzahl ihrer Drucke. Fehlen alle Preise, steht dort „Kein Preis verfügbar“.
 - Ein Klick auf eine Familie oder ihren Durchschnittspreis klappt die einzelnen Länder auf. Pro Karte sind Farbpaar, Einzelpreis und Links zu Scryfall und Cardmarket sichtbar. Zweifarbige Fetchlands stehen separat; Triomes zählen sind zwar keine Dual-Lands, zählen aber als eine eigene Familie.
 - Die Karten lassen sich nach Farbpaar, Familie, Format und Budget filtern. Karten aus dem aktuellen Deck sind markiert. Der Katalog funktioniert auch ohne ausgewähltes Deck und ändert die Deckliste nicht.
+
+## Umsetzung
+
+- Die Familie einer Karte ergibt sich aus Typzeile und Regeltext des Kartenindex (`lands.classify`); Farbpaare aus der Farbidentität, bei Fetchlands aus den gesuchten Landtypen. Familien: Original Duals, Fetchlands, Shocklands, Triomes, Checklands, Fastlands, Slowlands, Painlands, Horizonlands, Filterlands, Battlelands, Bondlands, Bouncelands, Surveil-/Scry-/Gainlands, Taplands, Pathways, Verge-Länder, Snow-Duals.
+- `GET /api/lands[?deck=<id>]` liefert Katalog und (mit Deck) die Auswertung; Format, Budget und Farbfilter wirken im Browser.
+- Das Format gilt für Katalog und Deck-Tabelle (Standard Commander). Dafür speichert der Kartenindex `legalities` und `produced_mana`; fehlen sie (älterer Index), ist der Formatfilter aus.
+- Ohne gesetzten Commander gelten die Farben der Deck-Karten.
+- Ganz oben im Tab stehen Landanzahl und Manaquellen je Farbe (Anteil und Aufschlüsselung nach Art: Basics, Familien, „Sonstige Länder“); eine Kategorie anklicken zeigt ihre Länder als Bilder darunter, immer nur eine zugleich. Fetchlands zählen nicht als Quelle, ihre Reichweite steht extra.
+- Welche Farben ein Land erzeugt, steht in `produced_mana`, sonst in den `Add …`-Klauseln des Regeltexts und den Basic-Landtypen. Die Farbidentität taugt dafür nicht (Desolate Lighthouse). Quellen zählen nur in den Farben des Decks (Command Tower).
+- Bekannte Lücken: Urborg, Tomb of Yawgmoth (erzeugt Schwarz über seinen Landtyp) und die frei gewählte Farbe der Thriving-Länder werden nicht erkannt.

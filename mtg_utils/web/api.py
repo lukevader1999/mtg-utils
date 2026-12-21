@@ -2,9 +2,10 @@
 
 import re
 from collections.abc import Iterable
+from urllib.parse import quote
 from typing import Any
 
-from .. import edhrec, treatments
+from .. import edhrec, lands as land_catalog, treatments
 from ..cards import Card
 from ..collection import config as collection_config
 from ..collection import moxfield
@@ -287,3 +288,71 @@ def build_treatments(
         "treatments": treatments.overview(prints),
         "cards": cards,
     }
+
+
+def _cardmarket(land: land_catalog.LandCard) -> str:
+    if land.cardmarket_id:
+        return config.CARDMARKET_PRODUCT_URL.format(id=land.cardmarket_id)
+    return config.CARDMARKET_SEARCH_URL.format(name=quote(land.card.name.split(" // ")[0]))
+
+
+def build_lands(
+    catalog: list[land_catalog.LandCard], prices: tuple[Catalog, PriceGuide] | None = None,
+    deck: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Landkatalog (alle Familien, je Karte einmal, mit Preis) und optional die Auswertung eines Decks."""
+    cards = [{
+        **card_json(land.card),
+        "family": land.family,
+        "colors": land.colors,
+        "legal": None if land.legal is None else list(land.legal),
+        "price": _cheapest(land.card.name, *prices) if prices else None,
+        "cardmarket_uri": _cardmarket(land),
+    } for land in catalog if land.family in land_catalog.FAMILY_BY_KEY]
+    return {
+        "formats": [{"key": k, "label": v} for k, v in land_catalog.FORMATS],
+        "families": [{"key": f.key, "label": f.label, "condition": f.condition, "size": f.size}
+                     for f in land_catalog.FAMILIES],
+        "legality_known": any(land.legal is not None for land in catalog if land.family in land_catalog.FAMILY_BY_KEY),
+        "prices_known": prices is not None,
+        "cards": cards,
+        "deck": deck,
+    }
+
+
+def lands_of_deck(
+    deck: Collection, found: dict[str, Card], catalog: list[land_catalog.LandCard],
+    colors: str, colors_source: str,
+) -> dict[str, Any]:
+    """Länder des Decks: Familie und Farben (soweit im Katalog), Landanzahl und Manaquellen je Farbe.
+
+    Fetchlands zählen nicht als Quelle, sie erzeugen selbst kein Mana.
+    """
+    known = {match_key(land.card.name): land for land in catalog}
+    sources = dict.fromkeys(land_catalog.WUBRG, 0)
+    lands = 0
+    listed: list[dict[str, Any]] = []
+    every: list[dict[str, Any]] = []
+    for key, amount in deck.counts.items():
+        name = deck.names.get(key, key)
+        card = found.get(key) or found.get(match_key(name))
+        land = known.get(match_key(name))
+        if land is None and (card is None or type_group(card.type_line) != "land"):
+            continue
+        lands += amount
+        produced = land.produced if land else card.color_identity  # type: ignore[union-attr]
+        if colors:  # Farben außerhalb des Decks sind keine Quellen (Command Tower, Mana Confluence …)
+            produced = "".join(c for c in produced if c in colors)
+        for color in produced:
+            if color in sources:
+                sources[color] += amount
+        kind = land.family if land else "basic" if card and card.type_line.startswith("Basic") else land_catalog.OTHER
+        shown = land.card if land else card
+        every.append({**(card_json(shown) if shown else {"name": name}), "copies": amount, "kind": kind,
+                      "produced": "".join(c for c in produced if c in sources),
+                      "reach": land.colors if land and land.family == "fetch" else ""})
+        if land is not None and land.family != land_catalog.OTHER:
+            listed.append({"name": land.card.name, "copies": amount, "family": land.family, "colors": land.colors})
+    listed.sort(key=lambda c: (c["family"], c["colors"], c["name"]))
+    return {"colors": colors, "colors_source": colors_source, "lands": lands, "sources": sources, "cards": listed,
+            "lands_all": every}

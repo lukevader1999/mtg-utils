@@ -14,6 +14,7 @@ from .. import franchises
 from ..collection.models import Collection
 from ..deck import config as deck_config
 from ..errors import MtgUtilsError
+from ..lands import LandSource
 from ..precons import PreconStore
 from ..prices.catalog import Catalog
 from ..prices.models import PriceGuide
@@ -102,8 +103,9 @@ class App:
         oracle_lookup: browse.PrintLookup | None = None,
         catalog: Callable[[bool], Catalog] | None = None,
         card_index: Any = None,
+        lands: LandSource | None = None,
     ) -> None:
-        self.card_index = card_index
+        self.card_index, self.lands = card_index, lands
         self.print_lookup, self.oracle_lookup, self.catalog = print_lookup, oracle_lookup, catalog
         self.collection_rows = getattr(collection, "rows", None)
         self.edhrec, self.sets, self.prices, self.precons = edhrec, sets, prices, precons
@@ -123,6 +125,20 @@ class App:
 
     def _build(self, text: str) -> dict[str, Any]:
         return api.build(text, self.index, self.lookup, prices=self._prices())
+
+    def _deck_lands(self, deck: dict[str, Any], catalog: list[Any]) -> dict[str, Any]:
+        """Landauswertung eines Decks; die Farben stammen vom Commander, sonst aus den Karten des Decks."""
+        parsed = api.parse_deck(deck["text"])
+        colors, source = None, "deck"
+        if deck.get("commander"):
+            try:
+                colors, source = self.named(deck["commander"].casefold()).color_identity, "commander"
+            except MtgUtilsError:
+                pass  # Commander unbekannt: Farben des Decks
+        if colors is None:
+            colors = api.build(deck["text"], self.index, self.lookup)["colors"]
+        found = self.lookup(parsed.names.values())
+        return {"id": deck["id"], "name": deck["name"], **api.lands_of_deck(parsed, found, catalog, colors, source)}
 
     @staticmethod
     def _meta(deck: dict[str, Any]) -> dict[str, Any]:
@@ -255,6 +271,18 @@ class App:
                 return 200, {"set": franchises.SET_CODE, "franchises": [
                     {"key": f.key, "name": f.name, "count": f.count, "query": f.query, "note": f.note}
                     for f in franchises.FRANCHISES]}
+            case ["lands"] if method == "GET":
+                if self.lands is None:
+                    raise HttpError(400, "Dual-Lands sind nicht konfiguriert.")
+                catalog = self.lands.cards()
+                deck_id = (query.get("deck") or [""])[0]
+                deck_info = None
+                if deck_id:
+                    deck = self.store.get_deck(deck_id)
+                    if deck is None:
+                        raise HttpError(404, "Deck nicht gefunden.")
+                    deck_info = self._deck_lands(deck, catalog)
+                return 200, api.build_lands(catalog, self._prices(), deck_info)
             case ["index"] if method == "GET":
                 if self.card_index is None:
                     raise HttpError(404, "Kein Kartenindex.")

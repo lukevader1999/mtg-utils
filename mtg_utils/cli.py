@@ -11,6 +11,7 @@ from . import cache, env
 from .cardindex import CardIndex
 from .edhrec import EdhrecStore
 from .errors import MtgUtilsError
+from .lands import LandSource
 from .precons import PreconStore
 from .prices import config as prices_config
 from .prices.catalog import Catalog, parse_catalog
@@ -62,6 +63,7 @@ def run_serve(args: argparse.Namespace) -> None:
             oracle_lookup=PrintLookup(fetch=indexed.oracles(card_index), delay=0),
             catalog=PriceSource(args.refresh, load_catalog),
             card_index=card_index,
+            lands=LandSource(card_index),
         )
         server = WebServer((args.host, args.port), app)
     except OSError as error:

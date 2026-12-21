@@ -77,8 +77,9 @@ Aufbau, Auflösung der Download-URL und Index stehen in [tags.md](tags.md). Hier
   (Zeile für Zeile lesen, nicht die ganze Datei laden).
 - Nur die genutzten Felder werden übernommen (u. a. `id`, `oracle_id`, `name`, `printed_name`,
   `lang`, `set`, `collector_number`, `rarity`, `finishes`, `frame_effects`, `promo_types`,
-  `released_at`, `image_uris`, `card_faces`, `prices`, `cardmarket_id`). Unbekannte Felder werden
-  ignoriert.
+  `released_at`, `image_uris`, `card_faces`, `prices`, `cardmarket_id`, `legalities`, `produced_mana`).
+  Unbekannte Felder werden ignoriert. Ein Index, der vor `legalities` und `produced_mana` gebaut wurde, hat diese
+  Felder nicht; die Land-Base kommt ohne zurecht (kein Formatfilter, Farben aus dem Regeltext), bis er neu gebaut ist (`--refresh`).
 - Indizes: `oracle_id`, `(set, collector_number, lang)`, `name`, `printed_name`, `cardmarket_id`.
 - **Sprachen:** Beim Bau des Index werden nur Zeilen mit `lang` `en` oder `de` übernommen, alle
   anderen verworfen (spart Platz und Bauzeit). Jeder Druck kann also als englische und als deutsche

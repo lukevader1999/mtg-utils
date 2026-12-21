@@ -34,6 +34,20 @@ Dann `http://127.0.0.1:8000/` im Browser öffnen. Der Start dauert beim ersten M
 Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0.0.0`.
 `--refresh` lädt Tag-, Preis- und Kartendaten neu, sonst gilt der Cache in `.cache/` 24 Stunden.
 
+## Docker
+
+Das Image läuft als Nutzer 1000:1000 und lauscht auf Port 8000. Daten und Cache liegen in den
+Volumes `/data` (Decks, Blacklists, Sammlung) und `/cache` (Tag-, Preis- und Kartendaten):
+
+    docker build -t mtg-utils .
+    docker run -p 8000:8000 -v mtg-data:/data -v mtg-cache:/cache mtg-utils
+
+Dann `http://localhost:8000/` öffnen. Die CI veröffentlicht Images unter
+`ghcr.io/lukevader1999/mtg-utils` (Tag `vX.Y.Z` je Release, passend zur Version in `pyproject.toml`).
+Einstellungen per Umgebungsvariable statt Kommandozeile: `MTG_UTILS_DATA_DIR`, `MTG_UTILS_CACHE_DIR`,
+`MTG_UTILS_HOST` (im Image `0.0.0.0`) und `MTG_UTILS_PORT`. Der Healthcheck fragt `/healthz` ab.
+Auch hier gibt es keine Anmeldung, den Container nicht ins offene Netz stellen.
+
 ## Bedienung
 
 1. „Neues Deck“: Moxfield-CSV oder Textliste (`1 Sol Ring`) einfügen, eine Datei wählen oder
@@ -102,7 +116,18 @@ Moment (Tag-Daten werden geladen). Beenden mit Strg+C. Fürs Homelab `--host 0.0
     Auch die Tags im Kartendialog führen hierher. Der Reiter „Tag: …“ bringt einen zurück. Beim ersten
     Mal fragt der Server die Karten bei Scryfall ab (große Tags wie Ramp: bis zu zwei Minuten), danach
     liegen sie 7 Tage in `.cache/web_oracles.json`.
-13. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen, an EDHREC nur
+13. „Land-Base“ zeigt ganz oben die Landanzahl des Decks (gesamt, Basics, mehrfarbig, Fetchlands, farblos) und je Farbe die
+    Manaquellen mit Anteil und Aufschlüsselung nach Art (Basics, Shocklands, Checklands …; Fetchlands zählen nicht als
+    Quelle, ihre Reichweite steht extra). Darunter die Dual-Land-Tabelle: je Landfamilie (Shocklands, Checklands, Fetchlands,
+    Triomes …, nur Familien mit Karten im Deck), welche Farbpaare abgedeckt sind. Die Paare ergeben sich aus der
+    Farbidentität des Commanders (sonst der Deck-Karten). Eine Lücke anklicken zeigt passende Karten, nach Preis
+    sortiert; „–“ heißt, dass es im gewählten Format (oder Budget) keine passende Karte gibt. Weitere Familien
+    lassen sich einblenden, ein Aufklapper zeigt Landanzahl und Manaquellen je Farbe (Fetchlands zählen nicht).
+    Darunter steht der Katalog aller Familien mit Spielbedingung, Karten und Durchschnittspreis
+    (Cardmarket-Trend, jede Karte einmal), filterbar nach Farben, Familie, Format und Budget. Der Katalog geht
+    auch ohne Deck. Den Formatfilter braucht die Legalität aus dem Kartenindex: Ein Index, der vor dieser
+    Funktion gebaut wurde, hat sie nicht; dann ist der Filter aus, bis der Index neu gebaut ist (`--refresh`).
+14. Die Bilder lädt der Browser direkt von Scryfall, an Scryfall gehen nur Kartennamen, an EDHREC nur
     der Name des gewählten Commanders. Von MTGJSON werden nur Precon-Listen geladen.
 
 ## Tests

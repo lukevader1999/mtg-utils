@@ -40,7 +40,7 @@ KEPT_FIELDS = (
     "collector_number", "rarity", "type_line", "mana_cost", "cmc", "colors", "color_identity",
     "oracle_text", "scryfall_uri", "cardmarket_id", "border_color", "frame_effects", "promo_types",
     "finishes", "full_art", "textless", "image_uris", "card_faces", "prices", "edhrec_rank",
-    "digital", "games", "layout", "promo", "variation",
+    "digital", "games", "layout", "promo", "variation", "legalities", "produced_mana",
 )
 
 SCHEMA = """
@@ -355,6 +355,12 @@ class CardIndex:
         cards = self._data(self._query('SELECT data FROM cards WHERE lang = \'en\' AND "set" = ?', [code.lower()]))
         cards = [c for c in cards if not c.get("digital")]
         return sorted(cards, key=lambda c: _number_key(str(c.get("collector_number", ""))))
+
+    def lands(self) -> list[dict[str, Any]]:
+        """Alle englischen Papier-Drucke von Karten mit der Art Land (für den Landkatalog)."""
+        return self._data(self._query(
+            "SELECT data FROM cards WHERE lang = 'en' AND json_extract(data, '$.type_line') LIKE '%Land%' "
+            "AND COALESCE(json_extract(data, '$.digital'), 0) = 0"))
 
     def by_cardmarket_id(self, cardmarket_id: int) -> dict[str, Any] | None:
         rows = self._query("SELECT data FROM cards WHERE lang = 'en' AND cardmarket_id = ? LIMIT 1", [cardmarket_id])
