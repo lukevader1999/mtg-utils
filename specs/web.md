@@ -3,7 +3,7 @@
 Stand: umgesetzt (Abgleich mit dem Code am 25.12.2026). Baut auf [tags.md](tags.md) auf.
 Gemeinsame Regeln stehen in [AGENTS.md](../AGENTS.md). Eigene Specs haben
 [EDHREC](edhrec.md), [Treatments](treatments.md), [Sammlung durchsuchen und alle Karten eines Tags](browse.md),
-[Land-Base](lands.md) und [KI-Chat](ai_chat.md).
+[Land-Base](lands.md), [Deckbau](deckbau.md) und [KI-Chat](ai_chat.md).
 
 ## 1. Ziel
 Eine lokale Web-App, in der man ein Deck lädt und die Funktions-Tags interaktiv durchsucht:
@@ -60,11 +60,12 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
 | Route | Zweck |
 | --- | --- |
 | `GET /api/decks` | Liste `{decks: [{id, name, updated}]}`, neueste zuerst |
-| `POST /api/decks` | `{name?, text}` → speichert und wertet aus; Antwort `{id, name, updated, blacklist, text, data}` |
+| `POST /api/decks` | `{name?, text}` → speichert und wertet aus; Antwort `{id, name, updated, blacklist, text, data}` und die Felder aus [deckbau.md](deckbau.md) 6 (`count`, `warnings`, `commander_colors`). Statt `text` genügt `commander` |
 | `GET /api/decks/<id>` | wie oben, `data` frisch berechnet; bei Auswertungsfehler `data: null` und `error` |
 | `PUT /api/decks/<id>` | beliebig `{name, text, commander, blacklist, categories}` (`categories: null` = Standard, `commander: null` löscht); mit `text` wird neu ausgewertet (`data` in der Antwort) |
 | `DELETE /api/decks/<id>` | löscht |
-| `GET /api/decks/<id>/collection[?all=1]` | Karten der Sammlung, die nicht im Deck stehen, im Format von `data` plus `source` (Dateiname) und `restricted` |
+| `POST /api/decks/<id>/cards`, `GET /api/decks/<id>/cardsearch` | Karten ändern und suchen im Deckbau, siehe [deckbau.md](deckbau.md) |
+| `GET /api/decks/<id>/collection[?all=1][&with_deck=1]` | Karten der Sammlung, die nicht im Deck stehen, im Format von `data` plus `source` (Dateiname) und `restricted`; `with_deck=1` lässt die Karten des Decks stehen ([deckbau.md](deckbau.md)) |
 | `GET /api/collection` | `{source, cards}`: aktuelle Sammlung (Dateiname, Anzahl Karten); ohne Sammlung `400` |
 | `PUT /api/collection` | `{text}`: Moxfield-CSV (bis 20 MB) prüfen und als `data/moxfield-<Zeitstempel>.csv` ablegen; sie ist ab dann die aktuelle Sammlung (auch bei `--collection`). Antwort wie `GET`; ungültige CSV: `400` |
 | `GET /api/lands[?deck=<id>]` | Reiter „Land-Base“ (Details in [lands.md](lands.md)): `cards` (Katalog aller Landfamilien, je Karte einmal, mit `family`, `colors`, `legal` (Formate oder `null`), `price`, `cardmarket_uri`), `families`, `formats`, `legality_known`, `prices_known`; mit `deck` zusätzlich `deck {colors, colors_source, lands, sources, cards, lands_all}` (Farben des Commanders, sonst der Deck-Karten; Landanzahl, Manaquellen je Farbe, Länder des Decks mit Kategorie; `lands_all` je Land zusätzlich `fixing`, `utility`, `fetch` (Scryfall-Tags, siehe lands.md), `price` (Cardmarket-Trend, bei genanntem Druck dessen Preis) und `foil`). Unbekanntes Deck `404`, Index noch nicht gebaut `400` |
@@ -97,7 +98,7 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
       {
         "total": 94, "tagged": 88, "colors": "RG",
         "cards": [ { "id": 0, "name": "...", "copies": 1, "scryfall_uri": "...",
-                     "type_line": "...", "mana_cost": "...", "cmc": 3.0, "edhrec_rank": 1234 | null,
+                     "type_line": "...", "mana_cost": "...", "cmc": 3.0, "color_identity": "RG", "oracle_text": "...", "edhrec_rank": 1234 | null,
                      "images": {"small": "...", "normal": "..."} | null,
                      "images_back": {...} | null } ],
         "tags": [ { "slug": "removal", "label": "Removal", "kind": "direct|inherited",
@@ -135,7 +136,7 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
 Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
 
 - **Decks:** Auswahlliste im Kopf, „Neues Deck“, „Bearbeiten“ (Name und Text), „Löschen“.
-  Ohne Angabe in der URL öffnet sich das zuletzt geänderte Deck. Neues Deck: Name, Textfeld,
+  Ohne Angabe in der URL öffnet sich das zuletzt geänderte Deck. Neues Deck: Name, Commander (genügt allein, siehe [deckbau.md](deckbau.md)), Textfeld,
   Datei-Auswahl (`.csv`, `.txt`) oder Drag-and-drop.
 - **Blacklist, zwei Ebenen:** Ein Tag ist ausgeblendet, wenn er in der Liste **für alle Decks**
   oder in der Liste **dieses Decks** steht. Beim Überfahren einer Tag-Zeile erscheinen „⊘ Deck“
@@ -177,7 +178,7 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   stehen zu lassen). Ein Wechsel auf „Deck“ ist währenddessen möglich; ein Fehler meldet sich in
   der Statuszeile und springt zurück auf „Deck“.
 - **Land-Base-Reiter (ganz rechts):** Ganz oben Landanzahl und Manaquellen je Farbe, aufgeschlüsselt nach Art (Basics, Mehrfarbig, Utility; aus den Scryfall-Tags, siehe lands.md); eine Kategorie anklicken zeigt ihre Länder darunter (immer nur eine). Darunter die Dual-Land-Tabelle des Decks (Lücken je Familie und Farbpaar) und der Katalog nach Landfamilien mit Filtern (Farben, Familie, Format, Budget). Der Katalog geht auch ohne Deck (`#source=lands`). Siehe [lands.md](lands.md).
-- **Sammlung ohne Deck:** Reiter „Tags / Sammlung durchsuchen / Deck-Analyse / EDHREC-Tipps / Treatments / Sideboard / Land-Base“; in „Tags“ schaltet „Im Deck / In Sammlung, nicht im Deck / Alle Karten des Tags“ die Quelle um. Dieselbe
+- **Sammlung ohne Deck:** Reiter „Tags / Sammlung durchsuchen / Deck-Analyse / EDHREC-Tipps / Deckbau / Treatments / Sideboard / Land-Base“; in „Tags“ schaltet „Im Deck / In Sammlung, nicht im Deck / Alle Karten des Tags“ die Quelle um. Dieselbe
   Tag-Ansicht (Akkordeon, Bilder, Blacklist) für die Karten, die du besitzt, aber
   nicht im Deck hast. Ein Haken „nur Farbidentität des Decks“ (Standard an) begrenzt auf spielbare
   Karten. Die Tag-Überschrift zeigt zusätzlich, wie viele Karten dieses Tags schon im Deck sind.
@@ -204,16 +205,16 @@ Eine Seite, Vanilla-JS, ohne Framework und ohne Node. Zwei Spalten.
   Deck, geöffnete Tags, Ansicht und Reiter. So lässt sich ein Stand weitergeben.
 - Tastaturbedienbar, Texte deutsch (wie die übrige App), Layout nutzbar auf dem Handy.
 
-### EDHREC, Treatments, Sammlung durchsuchen
-Diese Reiter stehen mit Routen und Oberfläche in [edhrec.md](edhrec.md), [treatments.md](treatments.md)
-und [browse.md](browse.md).
+### EDHREC, Deckbau, Treatments, Sammlung durchsuchen
+Diese Reiter stehen mit Routen und Oberfläche in [edhrec.md](edhrec.md), [deckbau.md](deckbau.md),
+[treatments.md](treatments.md) und [browse.md](browse.md).
 
 ### Sideboard
 - **Reiter „Sideboard“** (neben „Land-Base“): je Deck eine eigene Kartenliste für Karten, die mal im Deck waren oder noch hinein
   sollen. Quelle ist ein **Binder-Export als Moxfield-CSV** (dieselben Spalten wie die Collection; Edition und Nummer bestimmen
   das Bild und den Preis des Drucks). Import per „CSV wählen/ersetzen“ oder per **Drag-and-drop** auf die Ablagefläche
   „Als Sideboard“ (erscheint neben „Als Deck“ und „Als Sammlung“, nur mit gewähltem Deck). Ein neuer Import **ersetzt** die Liste
-  des gewählten Decks; „Leeren“ löscht sie.
+  des gewählten Decks (nach Rückfrage, wenn sie nicht leer ist); „Leeren“ löscht sie.
 - Die Ansicht ist die Tag-Ansicht des Decks (Tags, Akkordeon, Bilder, Export, Preise). Das Sideboard zählt **nicht** in die
   Statistiken des Decks (Kurve, Kategorien, Mana, Land-Base). Die Kopfzeile nennt, wie viele Karten auch im Deck stehen.
 
@@ -235,7 +236,7 @@ Der KI-Chat (Panel rechts in jedem Reiter, Routen unter `/api/chat`) steht volls
       lookup.py   Kartenabfrage mit Zwischenspeicher im Speicher
       source.py   Sammlung: neuester Moxfield-Export, mit Zwischenspeicher je Dateiänderung; Cardmarket-Preisliste
       server.py   HTTP-Schicht (`http.server`), Größenlimit, statische Dateien
-      static/     index.html, app.js, browse.js (Meine Sammlung, Tag-Ansicht), lands.js (Land-Base), chat.js (KI-Chat), style.css
+      static/     index.html, app.js, browse.js (Meine Sammlung, Tag-Ansicht), lands.js (Land-Base), deckbuild.js (Deckbau), chat.js (KI-Chat), style.css
 - `api.py` ruft `deck/count.py`, `tags` und `cards` auf und ändert diese nicht, außer dass
   `cards.py` zusätzlich Bild-URIs, Manakosten, Mana-Wert und EDHREC-Rang liefert (Rückseite über
   `card_faces`) und `fetch_named` (eine Karte per unscharfem Namen) bekommt. Bestehende Aufrufer
@@ -251,6 +252,7 @@ Karten-Abfrager:
   beim Öffnen, Blacklist-Grenzen, Routen und Methoden.
 - `tests/test_browse.py` (Sammlung und Tag-Ansicht), `tests/test_precons.py`, `tests/test_treatments.py`
   (Sets, Treatments, Franchises, Fortschritt).
+- `tests/test_deckbau.py`: Deckbau (siehe [deckbau.md](deckbau.md)).
 - `tests/test_lands.py`: Klassifikation der Landfamilien, Katalog, Manaquellen (Fetchlands und Farbidentität), Route `/api/lands`.
 - `lookup.py`: Zwischenspeicher im Speicher und auf der Festplatte (Neustart, Ablauf, `refresh`,
   beschädigte Datei, Fortschritt bei Fehlern).
@@ -267,7 +269,7 @@ Die Oberfläche selbst wird manuell abgenommen (Windows und macOS, Chrome und Fi
 
 ## 8. Nicht im Umfang
 Konten und Mehrbenutzerbetrieb, Teilen per Kurzlink, Bild-Proxy oder -Cache,
-Deck-Bearbeitung (Karten hinzufügen/entfernen), Rollen/Whitelist,
+Rollen/Whitelist,
 Filter nach Moxfield-Bindern (der CSV-Export enthält sie nicht), Rate-Limit und HTTPS im Programm selbst.
 
 ## 9. Offene Punkte

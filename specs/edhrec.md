@@ -39,7 +39,7 @@ Antworten und Fehlerformat wie in [web.md](web.md), Abschnitt 4.
 
 | Route | Zweck |
 | --- | --- |
-| `GET /api/decks/<id>/edhrec[?refresh=1]` | EDHREC-Karten des Commanders des Decks im Format von `data` (je Karte zusätzlich `group`, `lift`, `synergy`, `inclusion`, `num_decks`, `in_deck`, `owned`, `price` = kleinster Cardmarket-Trend aller Drucke, `null` ohne Preis), plus `commander`, `slug`, `fetched`, `stale`, `error`, `decks`, `owned_known`; ohne Commander `400` |
+| `GET /api/decks/<id>/edhrec[?refresh=1]` | EDHREC-Karten des Commanders des Decks im Format von `data` (je Karte zusätzlich `group`, `lift`, `synergy`, `inclusion`, `num_decks`, `in_deck`, `owned`, `used_in` (siehe [deckbau.md](deckbau.md)), `price` = kleinster Cardmarket-Trend aller Drucke, `null` ohne Preis), plus `commander`, `slug`, `fetched`, `stale`, `error`, `decks`, `owned_known`; ohne Commander `400` |
 
 ## 4. Oberfläche
 - **EDHREC-Reiter (ganz rechts):** Oben Commander-Feld (Namen aus dem Deck als Vorschlag,
@@ -50,7 +50,7 @@ Antworten und Fehlerformat wie in [web.md](web.md), Abschnitt 4.
   Der Haken „nach Typ gruppieren“ (Standard an, im Browser gemerkt) schaltet auf eine einzige Liste
   „Alle Karten“ um, ebenfalls nach der gewählten Sortierung. Bilder oder Namen, Exportieren je Gruppe, Kartendialog (Tags verlinken dort zu Scryfall). Hinweis
   mit Datum, wenn EDHREC nicht antwortet und gespeicherte Daten gelten. Nur dieser Reiter, der
-  Lift ist (noch) nicht in den anderen Ansichten verfügbar.
+  Lift ist sonst nur im [Deckbau](deckbau.md) verfügbar.
 - **Kartenmarke (EDHREC):** Unten links steht die Kennzahl der Sortierung (Lift oder Synergie),
   dahinter die Verbreitung und der Cardmarket-Preis (Trend, falls bekannt); bei Sortierung nach
   Verbreitung nur diese und der Preis, bei Sortierung nach Preis Preis und Verbreitung. Karten ohne Preis stehen
@@ -67,4 +67,4 @@ Antworten und Fehlerformat wie in [web.md](web.md), Abschnitt 4.
 - `tests/test_precons.py`: Precon-Listen.
 
 ## 7. Nicht im Umfang
-Automatische Commander-Erkennung, Partner-Commander, Lift in den anderen Ansichten.
+Automatische Commander-Erkennung, Partner-Commander, Lift in den anderen Ansichten (außer im Deckbau).

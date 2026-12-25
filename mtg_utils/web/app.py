@@ -7,16 +7,20 @@ from collections.abc import Callable, Iterable
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from .. import cards as card_search
+from .. import card_search
 from .. import chat as chat_cli
 from .. import deck_search
-from ..cards import Card
+from ..cards import Card, fetch_named
 from .. import edhrec as edhrec_source
 from .. import franchises
 from ..collection.models import Collection
 from ..deck import config as deck_config
+from ..deck import edit as deck_edit
+from ..deck import rules as deck_rules
+from ..deck import usage as deck_usage
 from ..errors import MtgUtilsError
 from ..lands import LandSource
+from ..names import match_key
 from ..precons import PreconStore
 from ..prices.catalog import Catalog
 from ..prices.models import PriceGuide
@@ -74,6 +78,23 @@ def _categories(value: Any) -> list[dict[str, Any]]:
     return result
 
 
+def _commander(value: Any) -> str | None:
+    if value is not None and not isinstance(value, str):
+        raise HttpError(400, "Commander muss Text sein.")
+    value = (value or "").strip()
+    if len(value) > config.MAX_NAME_LENGTH:
+        raise HttpError(400, "Commander-Name zu lang.")
+    return value or None
+
+
+def _check_sideboard(text: str) -> None:
+    parsed = api.parse_deck(text)
+    if not parsed.counts:
+        raise MtgUtilsError("Das Sideboard enthält keine Karten.")
+    if len(parsed.counts) > config.MAX_CARDS:
+        raise MtgUtilsError(f"Zu viele Karten im Sideboard (höchstens {config.MAX_CARDS}).")
+
+
 def _name(value: str | None) -> str:
     return (value or "").strip()[: config.MAX_NAME_LENGTH] or config.DEFAULT_DECK_NAME
 
@@ -85,7 +106,7 @@ class App:
         lookup: Fetch,
         store: Store,
         collection: Callable[[], tuple[str, Collection]] | None = None,
-        named: Callable[[str], Card] = card_search.fetch_named,
+        named: Callable[[str], Card] = fetch_named,
         edhrec: edhrec_source.EdhrecStore | None = None,
         sets: SetStore | None = None,
         prices: Callable[[bool], PriceGuide] | None = None,
@@ -97,7 +118,9 @@ class App:
         lands: LandSource | None = None,
         search: Callable[[Iterable[str], str], list[str]] = deck_search.matching_names,
         chat: chat_cli.Chat | None = None,
+        find_cards: Callable[[str, str, int], tuple[list[Card], bool]] = card_search.search,
     ) -> None:
+        self.find_cards = find_cards
         self.search = search
         self.chat = chat if chat is not None else chat_cli.Chat()
         self.card_index, self.lands = card_index, lands
@@ -121,6 +144,90 @@ class App:
     def _build(self, text: str) -> dict[str, Any]:
         return api.build(text, self.index, self.lookup, prices=self._prices(), print_lookup=self.print_lookup)
 
+    def _deck(self, deck_id: str) -> dict[str, Any]:
+        deck = self.store.get_deck(deck_id)
+        if deck is None:
+            raise HttpError(404, "Deck nicht gefunden.")
+        return deck
+
+    def _owned(self) -> Collection | None:
+        """Sammlung nach Name; `None`, wenn es keine gibt (der Besitz ist dann unbekannt)."""
+        try:
+            return self.collection()[1] if self.collection else None
+        except MtgUtilsError:
+            return None
+
+    def _annotate(self, data: dict[str, Any], deck_id: str) -> dict[str, Any]:
+        """Besitz und Belegung durch die anderen Decks je Karte."""
+        return api.annotate(data, self._owned(), deck_usage.used_in(self.store.all_decks(), exclude=deck_id))
+
+    def _commander_card(self, deck: dict[str, Any]) -> Card | None:
+        """Karte des Commanders; `None` ohne Commander oder wenn er nicht zu finden ist."""
+        if not deck.get("commander"):
+            return None
+        try:
+            return self.named(deck["commander"].casefold())
+        except MtgUtilsError:
+            return None
+
+    def _evaluated(self, deck: dict[str, Any], data: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Auswertung eines Decks samt Besitz und, mit Commander, Farbidentität und Warnungen."""
+        data = self._build(deck["text"]) if data is None else data
+        commander = self._commander_card(deck)
+        notes: list[str] = []
+        if deck.get("commander"):
+            parsed = api.parse_deck(deck["text"])
+            notes = deck_rules.warnings(parsed, self.lookup(parsed.names.values()), commander)
+            if commander is None:
+                notes.insert(0, f"Commander „{deck['commander']}“ nicht gefunden, die Farbidentität ist unbekannt.")
+        return {
+            "text": deck["text"], "data": self._annotate(data, deck["id"]), "warnings": notes,
+            "commander_colors": commander.color_identity if commander else None,
+        }
+
+    def _edit(self, deck_id: str, body: Any) -> dict[str, Any]:
+        """Eine Kopie hinzufügen, entfernen oder verschieben; gespeichert wird nur, was sich auswerten lässt."""
+        name = (_text(body, "name", required=True) or "").strip()
+        action, source = _text(body, "action", required=True), _text(body, "list", required=True)
+        if action not in ("add", "remove", "move") or source not in ("main", "side"):
+            raise HttpError(400, "Ungültige Aktion oder Liste.")
+        if not name or len(name) > config.MAX_CARD_NAME_LENGTH:
+            raise HttpError(400, "Bitte einen Kartennamen angeben.")
+        with self.store.lock:
+            deck = self._deck(deck_id)
+            lists = {"main": deck["text"], "side": deck.get("sideboard") or ""}
+            if action == "add":
+                card = self.lookup([name]).get(match_key(name))
+                if card is None:
+                    raise MtgUtilsError(f"Karte „{name}“ nicht gefunden.")
+                lists[source] = deck_edit.add(lists[source], card.name)
+            else:
+                commander = deck.get("commander")
+                if (source == "main" and commander and match_key(commander) == match_key(name)
+                        and api.parse_deck(lists["main"]).amount(name) <= 1):
+                    raise MtgUtilsError("Der Commander lässt sich im Deckbau nicht entfernen.")
+                if action == "remove":
+                    lists[source] = deck_edit.remove(lists[source], name)
+                else:
+                    target = "side" if source == "main" else "main"
+                    lists[source], lists[target] = deck_edit.move(lists[source], lists[target], name)
+            if not api.parse_deck(lists["side"]).counts:
+                lists["side"] = ""
+            data = self._build(lists["main"])
+            if lists["side"]:
+                _check_sideboard(lists["side"])
+            deck = self.store.update_deck(deck_id, text=lists["main"], sideboard=lists["side"] or None) or deck
+        result = {**self._meta(deck), **self._evaluated(deck, data), "sideboard_data": None}
+        try:
+            result["sideboard_data"] = self._sideboard_data(deck)
+        except MtgUtilsError as error:  # das Main Deck bleibt nutzbar
+            result["warnings"].append(f"Sideboard nicht auswertbar: {error}")
+        return result
+
+    def _sideboard_data(self, deck: dict[str, Any]) -> dict[str, Any] | None:
+        text = deck.get("sideboard") or ""
+        return self._annotate(self._build(text), deck["id"]) if text.strip() else None
+
     def _deck_lands(self, deck: dict[str, Any], catalog: list[Any]) -> dict[str, Any]:
         """Landauswertung eines Decks; die Farben stammen vom Commander, sonst aus den Karten des Decks."""
         parsed = api.parse_deck(deck["text"])
@@ -137,9 +244,8 @@ class App:
             parsed, found, catalog, colors, source, api.printing_cards(deck["text"], self.print_lookup), self.index, self._prices())}
 
     @staticmethod
-    def _sideboard_count(deck: dict[str, Any]) -> int:
-        """Anzahl Karten der Sideboard-Liste des Decks (0 ohne Sideboard)."""
-        text = deck.get("sideboard") or ""
+    def _count(text: str) -> int:
+        """Anzahl Karten einer Liste, auch der bei Scryfall unbekannten (0, wenn sie leer oder unlesbar ist)."""
         try:
             return sum(api.parse_deck(text).counts.values()) if text.strip() else 0
         except MtgUtilsError:
@@ -152,7 +258,8 @@ class App:
         return {
             **{k: deck[k] for k in ("id", "name", "updated", "blacklist")},
             "commander": deck.get("commander"),
-            "sideboard": App._sideboard_count(deck),
+            "count": App._count(deck["text"]),
+            "sideboard": App._count(deck.get("sideboard") or ""),
             "categories": categories,
             "customized": custom is not None,
         }
@@ -222,10 +329,16 @@ class App:
                 if method == "GET":
                     return 200, {"decks": self.store.list_decks()}
                 if method == "POST":
-                    text = _text(body, "text", required=True) or ""
+                    name = _text(body, "name") or ""
+                    commander = _commander(body.get("commander") if isinstance(body, dict) else None)
+                    if commander and "text" not in body:  # neues Deck, das nur aus dem Commander besteht
+                        commander = self.named(commander.casefold()).name
+                        text, name = f"1 {commander}", name if name.strip() else commander
+                    else:
+                        text = _text(body, "text", required=True) or ""
                     data = self._build(text)  # fehlerhafte Decks werden nicht gespeichert
-                    deck = self.store.create_deck(_name(_text(body, "name")), text)
-                    return 200, {**self._meta(deck), "text": text, "data": data}
+                    deck = self.store.create_deck(_name(name), text, commander)
+                    return 200, {**self._meta(deck), **self._evaluated(deck, data)}
             case ["decks", deck_id]:
                 deck = self.store.get_deck(deck_id)
                 if deck is None:
@@ -233,7 +346,7 @@ class App:
                 if method == "GET":
                     result = {**self._meta(deck), "text": deck["text"]}
                     try:
-                        result["data"] = self._build(deck["text"])
+                        result.update(self._evaluated(deck))
                     except MtgUtilsError as error:  # Text bleibt bearbeitbar
                         result.update(data=None, error=str(error))
                     return 200, result
@@ -250,13 +363,7 @@ class App:
                     if isinstance(body, dict) and "blacklist" in body:
                         fields["blacklist"] = _patterns(body["blacklist"])
                     if isinstance(body, dict) and "commander" in body:
-                        value = body["commander"]
-                        if value is not None and not isinstance(value, str):
-                            raise HttpError(400, "Commander muss Text sein.")
-                        value = (value or "").strip()
-                        if len(value) > config.MAX_NAME_LENGTH:
-                            raise HttpError(400, "Commander-Name zu lang.")
-                        fields["commander"] = value or None
+                        fields["commander"] = _commander(body["commander"])
                     if isinstance(body, dict) and "sideboard" in body:
                         value = body["sideboard"]
                         if value is not None and not isinstance(value, str):
@@ -264,11 +371,7 @@ class App:
                         if value and value.strip():
                             if value.lstrip().startswith('"') and not api.is_moxfield_csv(value):
                                 raise MtgUtilsError("Das ist keine Moxfield-CSV (Spalten Count und Name fehlen).")
-                            parsed = api.parse_deck(value)
-                            if not parsed.counts:
-                                raise MtgUtilsError("Das Sideboard enthält keine Karten.")
-                            if len(parsed.counts) > config.MAX_CARDS:
-                                raise MtgUtilsError(f"Zu viele Karten im Sideboard (höchstens {config.MAX_CARDS}).")
+                            _check_sideboard(value)
                         fields["sideboard"] = value if value and value.strip() else None
                     if isinstance(body, dict) and "categories" in body:
                         value = body["categories"]
@@ -276,21 +379,44 @@ class App:
                     deck = self.store.update_deck(deck_id, **fields) or deck
                     result = self._meta(deck)
                     if data is not None:
-                        result.update(text=text, data=data)
+                        result.update(self._evaluated(deck, data))
                     return 200, result
                 if method == "DELETE":
                     self.store.delete_deck(deck_id)
                     return 200, {}
+            case ["decks", deck_id, "cards"] if method == "POST":
+                return 200, self._edit(deck_id, body)
+            case ["decks", deck_id, "cardsearch"] if method == "GET":
+                deck = self._deck(deck_id)
+                if not deck.get("commander"):
+                    raise HttpError(400, "Kein Commander gewählt.")
+                text = deck_search.check_query((query.get("q") or [""])[0])
+                try:
+                    page = int((query.get("page") or ["1"])[0])
+                except ValueError:
+                    raise HttpError(400, "Ungültige Seite.") from None
+                colors = self.named(deck["commander"].casefold()).color_identity
+                cards, more = self.find_cards(text, colors, page) if text else ([], False)
+                found = {match_key(c.name): c for c in cards if c.oracle_id}
+                if not found:
+                    return 200, {"q": text, "data": api.empty(colors, []), "has_more": more}
+                wanted = Collection()
+                for card in found.values():
+                    wanted.add(card.name, 1)
+                data = api.assemble(wanted, found, self.index, colors, self._prices())
+                return 200, {"q": text, "data": self._annotate(data, deck_id), "has_more": more}
             case ["decks", deck_id, "collection"] if method == "GET":
-                deck = self.store.get_deck(deck_id)
-                if deck is None:
-                    raise HttpError(404, "Deck nicht gefunden.")
+                deck = self._deck(deck_id)
                 if self.collection is None:
                     raise HttpError(400, "Keine Sammlung konfiguriert.")
                 name, owned = self.collection()
                 restrict = query.get("all") != ["1"]
-                result = api.build_candidates(owned, deck["text"], self.index, self.lookup, restrict, self._prices())
-                return 200, {**result, "source": name, "restricted": restrict}
+                with_deck = query.get("with_deck") == ["1"]
+                commander_card = self._commander_card(deck) if with_deck else None  # Deckbau: Farben des Commanders
+                result = api.build_candidates(
+                    owned, deck["text"], self.index, self.lookup, restrict, self._prices(), with_deck,
+                    commander_card.color_identity if commander_card else None)
+                return 200, {**self._annotate(result, deck_id), "source": name, "restricted": restrict}
             case ["chat"]:
                 if method == "GET":
                     return 200, self.chat.status()
@@ -308,11 +434,8 @@ class App:
                 self.chat.logout()
                 return 200, self.chat.status()
             case ["decks", deck_id, "sideboard"] if method == "GET":
-                deck = self.store.get_deck(deck_id)
-                if deck is None:
-                    raise HttpError(404, "Deck nicht gefunden.")
-                text = deck.get("sideboard") or ""
-                return 200, {"count": self._sideboard_count(deck), "data": self._build(text) if text.strip() else None}
+                deck = self._deck(deck_id)
+                return 200, {"count": self._count(deck.get("sideboard") or ""), "data": self._sideboard_data(deck)}
             case ["decks", deck_id, "search"] if method == "GET":
                 deck = self.store.get_deck(deck_id)
                 if deck is None:
@@ -331,10 +454,7 @@ class App:
                     raise HttpError(400, "EDHREC ist nicht konfiguriert.")
                 slug = edhrec_source.commander_slug(commander)
                 page = self.edhrec.get(slug, refresh=query.get("refresh") == ["1"])
-                try:
-                    owned = self.collection()[1] if self.collection else None
-                except MtgUtilsError:
-                    owned = None
+                owned = self._owned()
                 precon_cards, precon_error = [], ""
                 if page.precon and self.precons:
                     try:
@@ -354,7 +474,7 @@ class App:
                     "owned_known": owned is not None,
                     "precon": page.precon if precon_cards else None,
                     "precon_error": precon_error,
-                    "data": data,
+                    "data": self._annotate(data, deck_id),
                 }
             case ["treatments", "blacklist"]:
                 if method == "PUT":
@@ -417,10 +537,7 @@ class App:
             case ["tags", slug, "cards"] if method == "GET":
                 if self.oracle_lookup is None or self.prices is None or self.catalog is None:
                     raise HttpError(400, "Tag-Ansicht nicht verfügbar.")
-                try:
-                    owned = self.collection()[1] if self.collection else None
-                except MtgUtilsError:
-                    owned = None  # ohne Sammlung bleibt der Besitz unbekannt
+                owned = self._owned()
                 return 200, browse.build_tag(slug, self.index, self.oracle_lookup, self.prices(False),
                                              self.catalog(False), owned)
             case ["collection", "cards"] if method == "GET":

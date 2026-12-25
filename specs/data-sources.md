@@ -42,7 +42,7 @@ wenn eine Karte bzw. ein Set nicht darin steht (`indexed.py`, `sets.py`).
 | -------- | ----- | -------------- |
 | `POST /cards/collection` | Rückfall: Karten nach Name, Set und Nummer oder `oracle_id` | 75 je Anfrage, 0,5 s Pause (`scryfall.py`) |
 | `GET /cards/named?fuzzy=` | Rückfall: eine Karte per unscharfem Namen | — |
-| `GET /cards/search` | Suche im Deck, freie Treatments-Filter, Rückfall für Set-Drucke | 0,1 s Pause zwischen Seiten |
+| `GET /cards/search` | Suche im Deck, freie Kartensuche im Deckbau (Ausdruck und Farbidentität), freie Treatments-Filter, Rückfall für Set-Drucke | 0,1 s Pause zwischen Seiten |
 | `GET /sets` | Rückfall: Setliste | — |
 | `GET /bulk-data` | Verzeichnis der Bulk-Dateien (siehe 3.3) | — |
 
@@ -91,7 +91,7 @@ Aufbau, Auflösung der Download-URL und Index stehen in [tags.md](tags.md). Hier
 - **Ersetzt:** `/cards/collection`, `/cards/named`, `/sets` (Setdaten stehen in den Karten: `set`,
   `set_name`, `released_at`), die Set-Drucke, die Drucke der Sammlung und die Karten der Tag-Ansicht.
   Die API bleibt dafür der Rückfall (3.2).
-- **Bleibt bei der API:** freie Scryfall-Filter (Treatments-Tab) und die Suche im Deck. Die Franchise-Filter
+- **Bleibt bei der API:** freie Scryfall-Filter (Treatments-Tab), die Suche im Deck und „Alle Karten“ im Deckbau. Die Franchise-Filter
   (`cn>=… cn<=…`) werden lokal ausgewertet, weil sie nur Set und Collector-Number-Bereiche nutzen.
 - **Preise:** `prices.eur` und `eur_foil` stehen in den Karten, die Cardmarket-Preisliste (3.1)
   bleibt aber die maßgebliche Quelle für Preise.

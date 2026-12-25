@@ -9,7 +9,7 @@ const state = {
   kind: "direct", search: "",
   open: [],             // Schlüssel "direct:removal"
   view: "images", sort: "name",
-  source: "deck",       // "deck", "collection" (Sammlung ohne Deck), "cards", "overview", "edhrec", "treatments", "tag"
+  source: "deck",       // "deck", "collection" (Sammlung ohne Deck), "cards", "overview", "edhrec", "build" (Deckbau), "treatments", "tag"
   scope: "deck",       // zuletzt gewählter Bereich des Tabs „Tags“: "deck", "collection" oder "alltag"
   allData: null, allRes: {}, allLoading: new Set(), allErr: {}, // „Alle Karten des Tags“: je geöffnetem Tag nachgeladen
   browse: "cards",     // zuletzt gewählte Quelle des Tabs „Sammlung durchsuchen“: "cards" oder "tag"
@@ -45,7 +45,7 @@ function renderTagHint() {
   if (!$("#status").style.color) status("");
 }
 const data = () => (state.source === "alltag" ? allData() : state.source === "collection" ? state.coll : state.source === "sideboard" ? state.side?.data : state.source === "edhrec" ? state.edhrec?.data
-  : state.source === "treatments" ? state.trData : state.source === "lands" ? ld.ds : ["cards", "tag"].includes(state.source) ? mcData() : state.deck?.data);
+  : state.source === "treatments" ? state.trData : state.source === "build" ? dbData() : state.source === "lands" ? ld.ds : ["cards", "tag"].includes(state.source) ? mcData() : state.deck?.data);
 
 async function call(method, url, body) {
   const res = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -128,7 +128,7 @@ async function loadDeck(id) {
   status("Lädt …");
   try {
     state.deck = await call("GET", `/api/decks/${id}`);
-    state.open = []; state.search = ""; $("#tag-search").value = ""; state.coll = null; state.side = null; state.edhrec = null; state.edError = "";
+    state.open = []; state.search = ""; $("#tag-search").value = ""; state.coll = null; state.side = null; state.edhrec = null; state.edError = ""; dbReset();
     status("");
     if (state.deck.error) { status(state.deck.error, true); openLoad(true); }
     else $("#load").hidden = true;
@@ -138,10 +138,22 @@ async function loadDeck(id) {
   fillSelect(); writeHash(); render();
 }
 
+// Dasselbe Deck neu auswerten, z. B. nach einer neuen Sammlung oder einem anderen Commander
+async function refreshDeck() {
+  const id = state.deck.id;
+  const deck = await call("GET", `/api/decks/${id}`);
+  if (state.deck?.id !== id) return;
+  state.deck = deck;
+  if (deck.error) status(deck.error, true);
+  render();
+}
+
 function openLoad(edit) {
   state.editing = edit && !!state.deck;
   $("#deck-name").value = state.editing ? state.deck.name : "";
   $("#deck-text").value = state.editing ? state.deck.text : "";
+  $("#deck-commander").value = "";
+  $("#deck-commander").hidden = $("#deck-commander-note").hidden = state.editing;
   $("#error").textContent = "";
   $("#load").hidden = false;
   $("#deck-name").focus();
@@ -151,17 +163,19 @@ async function save() {
   const text = $("#deck-text").value;
   const name = $("#deck-name").value;
   $("#error").textContent = "";
-  if (!text.trim()) { $("#error").textContent = "Bitte ein Deck einfügen."; return; }
+  const commander = state.editing ? "" : $("#deck-commander").value.trim();
+  if (!text.trim() && !commander) { $("#error").textContent = state.editing ? "Bitte ein Deck einfügen." : "Bitte einen Commander nennen oder ein Deck einfügen."; return; }
   $("#analyze").disabled = true; $("#analyze").textContent = "Lädt …";
   try {
     if (state.editing) {
       const res = await call("PUT", `/api/decks/${state.deck.id}`, { name, text });
       state.deck = { ...state.deck, ...res, error: undefined };
-      state.coll = null; state.side = null; state.edhrec = null;
     } else {
-      state.deck = await call("POST", "/api/decks", { name, text });
-      state.open = []; state.coll = null; state.side = null; state.edhrec = null;
+      state.deck = await call("POST", "/api/decks", { name, ...(text.trim() ? { text } : {}), ...(commander ? { commander } : {}) });
+      state.open = [];
+      if (!text.trim()) state.source = "build";  // nur der Commander: gleich weiterbauen
     }
+    state.coll = null; state.side = null; state.edhrec = null; state.edError = ""; dbReset();
     state.decks = (await call("GET", "/api/decks")).decks;
     $("#load").hidden = true; status("");
     fillSelect(); writeHash(); render();
@@ -198,7 +212,7 @@ function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   state.open = (p.get("open") || "").split(",").filter(Boolean);
   state.view = p.get("view") === "names" ? "names" : "images";
-  state.source = ["cards", "collection", "alltag", "overview", "edhrec", "treatments", "lands", "tag", "sideboard"].includes(p.get("source")) ? p.get("source") : "deck";
+  state.source = ["cards", "collection", "alltag", "overview", "edhrec", "build", "treatments", "lands", "tag", "sideboard"].includes(p.get("source")) ? p.get("source") : "deck";
   if (p.get("tag")) state.tagSlug = state.tagLabel = p.get("tag");
   if (state.source === "tag" && !state.tagSlug) state.source = "deck";
   if (p.get("set")) state.trSet = p.get("set").toLowerCase();
@@ -259,6 +273,7 @@ async function fetchSideboard() {
 // Sideboard eines Decks: Binder-CSV aus Moxfield, ersetzt die bisherige Liste dieses Decks
 async function importSideboard(file) {
   if (!state.deck) { status("Zuerst ein Deck wählen, dann das Sideboard hinzufügen.", true); return; }
+  if (state.deck.sideboard && !confirm(`Das Sideboard von „${state.deck.name}“ (${state.deck.sideboard} Karten) durch die Datei ersetzen?`)) return;
   status("Sideboard wird gespeichert …");
   try {
     const res = await call("PUT", `/api/decks/${state.deck.id}`, { sideboard: await file.text() });
@@ -277,11 +292,14 @@ async function clearSideboard() {
   } catch (err) { status(err.message, true); }
 }
 
+function sideTabLabel() {
+  document.querySelector('#source-seg [data-source="sideboard"]').textContent = "Sideboard" + (state.deck?.sideboard ? ` (${state.deck.sideboard})` : "");
+}
+
 function render() {
   $("#side-bar").hidden = $("#side-empty").hidden = true;
-  const sideTab = document.querySelector('#source-seg [data-source="sideboard"]');
-  sideTab.textContent = "Sideboard" + (state.deck?.sideboard ? ` (${state.deck.sideboard})` : "");
-  $("#edhrec").hidden = $("#treatments").hidden = $("#mycards").hidden = $("#lands").hidden = true;
+  sideTabLabel();
+  $("#deckbuild").hidden = $("#edhrec").hidden = $("#treatments").hidden = $("#mycards").hidden = $("#lands").hidden = true;
   // Der Landkatalog braucht kein Deck
   $("#app").hidden = $("#sourcebar").hidden = !state.deck?.data && state.source !== "lands";
   if (["deck", "collection", "alltag"].includes(state.source)) state.scope = state.source;
@@ -309,6 +327,7 @@ function render() {
   }
   if (state.source !== "collection" || state.coll) $("#loading").hidden = true;
   if (state.source === "edhrec") { renderEdhrecTab(); return; }
+  if (state.source === "build") { renderDeckbuildTab(); return; }
   if (state.source === "cards" || state.source === "tag") { renderMine(); return; }
   if (state.source === "treatments") { renderTreatmentsTab(); return; }
   const d = data();
@@ -366,12 +385,12 @@ function edNote(text, kind = "") {
 async function loadEdhrec(refresh = false) {
   if (state.edLoading) return;
   state.edLoading = true; state.edError = "";
-  const id = state.deck.id;
+  const id = state.deck.id, commander = state.deck.commander;
   $("#ed-groups").replaceChildren();
   edNote("Daten werden von EDHREC geholt und bei Scryfall nachgeschlagen …", "busy");
   try {
     const res = await call("GET", `/api/decks/${id}/edhrec${refresh ? "?refresh=1" : ""}`);
-    if (state.deck?.id === id) state.edhrec = res;
+    if (state.deck?.id === id && state.deck.commander === commander) state.edhrec = res;
   } catch (e) {
     state.edError = e.message;
   }
@@ -954,8 +973,12 @@ function exportCards(title, items) {
   const unique = merged ?? (state.source === "treatments" ? [...new Map(items.map((c) => [cards[c.id].name, cards[c.id]])).values()] : items.map((c) => cards[c.id]));
   const lines = unique.sort((a, b) => a.name.localeCompare(b.name))
     .map((c) => `${state.source === "collection" || state.source === "treatments" ? 1 : c.copies} ${c.name}`);
+  showExport(title, lines);
+}
+
+function showExport(title, lines, note = "") {
   $("#export-title").textContent = `Export: ${title}`;
-  $("#export-info").textContent = `${lines.length} Karten. In Moxfield beim Deck „Import“ bzw. „Bulk Edit“ wählen und einfügen.`;
+  $("#export-info").textContent = `${lines.length} Karten. In Moxfield beim Deck „Import“ bzw. „Bulk Edit“ wählen und einfügen.${note}`;
   $("#export-text").value = lines.join("\n") + "\n";
   $("#export-msg").textContent = "";
   $("#export").showModal();
@@ -1016,7 +1039,7 @@ function hoverPreview(el, card) {
 // „Alle Karten des Tags“: Tags der Karte stammen aus der Antwort ihres Tags (Karten dort mit eigener Nummerierung)
 const detailContext = (card) => (state.source === "alltag" && card.src
   ? { ds: state.allRes[card.src], where: "edhrec" }
-  : { ds: data(), where: ["cards", "tag", "collection", "edhrec", "treatments", "lands", "sideboard"].includes(state.source) ? state.source : "deck" });
+  : { ds: data(), where: ["cards", "tag", "collection", "edhrec", "build", "treatments", "lands", "sideboard"].includes(state.source) ? state.source : "deck" });
 
 function showDetail(card, ctx = detailContext(card)) {
   if (card.src) card = { ...card, id: card.origId };
@@ -1044,16 +1067,16 @@ function showDetail(card, ctx = detailContext(card)) {
   $("#detail-mox").href = moxfieldUrl(card);
 
   const extra = $("#detail-extra");
-  extra.replaceChildren(...(ctx.where === "treatments" ? treatmentDetail(card) : ctx.where === "lands" ? landDetail(card) : ["cards", "tag"].includes(ctx.where) ? mcDetail(card) : []));
+  extra.replaceChildren(...(ctx.where === "treatments" ? treatmentDetail(card) : ctx.where === "lands" ? landDetail(card) : ["cards", "tag"].includes(ctx.where) ? mcDetail(card) : ownershipDetail(card)));
   const groups = ctx.external
     ? { direct: ctx.external.direct, inherited: ctx.external.inherited }
     : ["treatments", "lands"].includes(ctx.where) ? { direct: [], inherited: [] }
     : Object.fromEntries(["direct", "inherited"].map((kind) => [kind,
         ctx.ds.tags.filter((t) => t.kind === kind && t.cards.some((c) => c.id === card.id)).map((t) => ({ slug: t.slug, label: t.label }))]));
-  const chip = (kind, t) => (ctx.external || ["edhrec", "cards", "tag"].includes(ctx.where)) && state.deck?.data
+  const chip = (kind, t) => (ctx.external || ["edhrec", "build", "cards", "tag"].includes(ctx.where)) && state.deck?.data
     ? h("button", { class: "chip", type: "button", title: "Alle Karten mit diesem Tag", "aria-pressed": state.source === "tag" && state.tagSlug === t.slug,
         onclick: () => openTag(t.slug, t.label) }, t.label)
-    : ctx.external || ["edhrec", "cards", "tag"].includes(ctx.where)
+    : ctx.external || ["edhrec", "build", "cards", "tag"].includes(ctx.where)
     ? h("a", { class: "chip", href: `https://scryfall.com/search?order=edhrec&q=otag%3A${encodeURIComponent(t.slug)}`, target: "_blank", rel: "noopener", title: "Bei Scryfall suchen" }, t.label)
     : h("button", { class: "chip", type: "button", "aria-pressed": state.open.includes(`${kind}:${t.slug}`),
         onclick: () => {
@@ -1126,9 +1149,9 @@ async function uploadCollection(file) {
   status("Sammlung wird hochgeladen …");
   try {
     const res = await call("PUT", "/api/collection", { text: await file.text() });
-    state.coll = null; state.side = null; state.edhrec = null; mc.data = null; mc.tagData = null;
+    state.coll = null; state.side = null; state.edhrec = null; mc.data = null; mc.tagData = null; dbReset();
     status(`Sammlung aktualisiert: ${res.cards} Karten aus ${res.source}`);
-    if (state.deck?.data) render();
+    if (state.deck?.data) await refreshDeck();  // der Besitz steht an den Karten des Decks
   } catch (err) { status(err.message, true); }
 }
 
@@ -1201,11 +1224,7 @@ async function init() {
   document.addEventListener("click", (e) => { if (!e.target.closest("#card-search-box")) closeResults(); });
   $("#ed-load").onclick = async () => {
     const name = $("#ed-commander").value.trim();
-    try {
-      const res = await call("PUT", `/api/decks/${state.deck.id}`, { commander: name || null });
-      state.deck.commander = res.commander; state.edhrec = null; state.edError = "";
-    } catch (e) { edNote(e.message, "err"); return; }
-    render();
+    try { await setCommander(name); } catch (e) { edNote(e.message, "err"); }
   };
   $("#ed-commander").onkeydown = (e) => { if (e.key === "Enter") $("#ed-load").click(); };
   $("#ed-refresh").onclick = () => { state.edhrec = null; loadEdhrec(true); };
@@ -1251,6 +1270,7 @@ async function init() {
   for (const b of document.querySelectorAll("#tr-view button")) b.onclick = () => { state.view = b.dataset.view; writeHash(); render(); };
   initMine();
   initLands();
+  initDeckbuild();
   $("#ov-query").oninput = () => { if (!$("#ov-query").value.trim()) { state.ovFound = null; state.ovError = ""; } renderSearchResults(); };
   $("#ov-query").onkeydown = (e) => { if (e.key === "Enter") runSearch(); };
   $("#ov-search").onclick = runSearch;

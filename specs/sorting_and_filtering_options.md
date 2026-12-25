@@ -4,6 +4,8 @@ Stand: teilweise umgesetzt (Abgleich mit dem Code am 25.12.2026). Es fehlen:
 - Tag-Ansicht und Sideboard: Lift, Synergie, Verbreitung (vorhanden: Name, Manawert, EDHREC-Rang, Preis).
 - „Sammlung durchsuchen“: Lift, Synergie, Verbreitung.
 
+Der Reiter „Deckbau“ kann alle Sortierungen und Filter ([deckbau.md](deckbau.md)).
+
 # Sorting
 In allen Anzeigen mit Karten soll nach folgenden Optionen jeweils auf- und absteigend sortiert werden können:
 - Preis

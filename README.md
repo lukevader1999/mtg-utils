@@ -52,7 +52,7 @@ Auch hier gibt es keine Anmeldung, den Container nicht ins offene Netz stellen.
 
 ## Bedienung
 
-1. „Neues Deck“: Moxfield-CSV oder Textliste (`1 Sol Ring`) einfügen, als Datei wählen oder auf die Seite ziehen.
+1. „Neues Deck“: nur den Commander nennen und im Deckbau weiterbauen, oder Moxfield-CSV oder Textliste (`1 Sol Ring`) einfügen, als Datei wählen oder auf die Seite ziehen.
 2. Sammlung: Bei Moxfield als CSV exportieren und über „Sammlung hochladen“ laden (oder nach `data/` legen).
 
 | Reiter | Zweck | Details |
@@ -61,6 +61,7 @@ Auch hier gibt es keine Anmeldung, den Container nicht ins offene Netz stellen.
 | Sammlung durchsuchen | Eigene Sammlung oder alle Karten eines Tags filtern und sortieren | [browse.md](specs/browse.md) |
 | Deck-Analyse | Suche im Deck (Scryfall-Syntax), Kategorien, Typen, Manakurve | [web.md](specs/web.md) |
 | EDHREC-Tipps | Beliebte Karten deines Commanders | [edhrec.md](specs/edhrec.md) |
+| Deckbau | Deck um einen Commander zusammenstellen: Kandidaten aus EDHREC, Sammlung und allen Karten, mit Besitz | [deckbau.md](specs/deckbau.md) |
 | Treatments | Varianten eines Sets mit Preisen und Besitzabgleich | [treatments.md](specs/treatments.md) |
 | Sideboard | Zweite Kartenliste je Deck | [web.md](specs/web.md) |
 | Land-Base | Manaquellen und Dual-Lands | [lands.md](specs/lands.md) |

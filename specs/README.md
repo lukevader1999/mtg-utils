@@ -16,3 +16,4 @@ steht in [AGENTS.md](../AGENTS.md).
 | KI-Chat in jedem Reiter | [ai_chat.md](ai_chat.md) | teilweise: nur Codex, Claude fehlt |
 | Karten, Sammlung und Sideboard hinzufügen | [add_cards.md](add_cards.md) | umgesetzt |
 | Sortieren und Filtern in allen Kartenansichten | [sorting_and_filtering_options.md](sorting_and_filtering_options.md) | teilweise |
+| Deckbau um einen Commander (EDHREC, Sammlung, alle Karten; Main Deck und Sideboard) | [deckbau.md](deckbau.md) | umgesetzt (Firefox und macOS ungeprüft) |

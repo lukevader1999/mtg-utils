@@ -4,6 +4,7 @@ import json
 import os
 import re
 import tempfile
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,6 +25,8 @@ def _now() -> str:
 class Store:
     def __init__(self, root: Path) -> None:
         self.root = root
+        self.lock = threading.RLock()
+        """Schützt Lesen-Ändern-Schreiben eines Decks (der Server bearbeitet Anfragen parallel)."""
 
     def _write(self, path: Path, data: Any) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -48,7 +51,8 @@ class Store:
         return self.root / DECK_DIR / f"{deck_id}.json" if _ID.match(deck_id) else None
 
     # --- Decks ---
-    def list_decks(self) -> list[dict[str, Any]]:
+    def all_decks(self) -> list[dict[str, Any]]:
+        """Alle lesbaren Decks mit Text und Sideboard, ohne Reihenfolge."""
         folder = self.root / DECK_DIR
         decks = []
         for path in folder.glob("*.json") if folder.is_dir() else ():
@@ -57,7 +61,11 @@ class Store:
             except MtgUtilsError:
                 continue
             if isinstance(deck, dict) and "id" in deck:
-                decks.append({k: deck.get(k) for k in ("id", "name", "updated")})
+                decks.append(deck)
+        return decks
+
+    def list_decks(self) -> list[dict[str, Any]]:
+        decks = [{k: deck.get(k) for k in ("id", "name", "updated")} for deck in self.all_decks()]
         return sorted(decks, key=lambda d: d["updated"] or "", reverse=True)
 
     def get_deck(self, deck_id: str) -> dict[str, Any] | None:
@@ -65,18 +73,21 @@ class Store:
         deck = self._read(path) if path else None
         return deck if isinstance(deck, dict) else None
 
-    def create_deck(self, name: str, text: str) -> dict[str, Any]:
+    def create_deck(self, name: str, text: str, commander: str | None = None) -> dict[str, Any]:
         deck = {"id": uuid.uuid4().hex[:12], "name": name, "text": text, "blacklist": [], "updated": _now()}
+        if commander:
+            deck["commander"] = commander
         self._write(self.root / DECK_DIR / f"{deck['id']}.json", deck)
         return deck
 
     def update_deck(self, deck_id: str, **fields: Any) -> dict[str, Any] | None:
-        deck = self.get_deck(deck_id)
-        if deck is None:
-            return None
-        deck.update(fields, updated=_now())
-        self._write(self._deck_path(deck_id), deck)  # type: ignore[arg-type]
-        return deck
+        with self.lock:
+            deck = self.get_deck(deck_id)
+            if deck is None:
+                return None
+            deck.update(fields, updated=_now())
+            self._write(self._deck_path(deck_id), deck)  # type: ignore[arg-type]
+            return deck
 
     def delete_deck(self, deck_id: str) -> bool:
         path = self._deck_path(deck_id)

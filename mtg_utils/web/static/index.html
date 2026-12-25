@@ -21,6 +21,8 @@
 
 <section id="load" hidden>
   <input id="deck-name" type="text" maxlength="100" placeholder="Name des Decks" aria-label="Name">
+  <input id="deck-commander" type="text" maxlength="100" placeholder="Commander (Name darf ungenau sein)" aria-label="Commander" autocomplete="off">
+  <p id="deck-commander-note" class="muted">Für ein neues Deck genügt der Commander. Oder ein fertiges Deck einfügen:</p>
   <textarea id="deck-text" rows="8" spellcheck="false"
     placeholder="Moxfield-CSV (Count, Name, …) oder Textliste: 1 Sol Ring"></textarea>
   <div class="row">
@@ -33,7 +35,7 @@
 
 <nav id="sourcebar" hidden>
   <div class="seg" id="source-seg">
-    <button type="button" data-source="deck" title="Karten nach Tags: die des Decks oder Kandidaten aus deiner Sammlung">Tags</button><button type="button" data-source="cards" title="Deine Sammlung oder alle Karten eines Tags filtern und sortieren">Sammlung durchsuchen</button><button type="button" data-source="overview" title="Deck durchsuchen (z. B. legendäre Artefakte), Kategorien, Typen, Manakurve">Deck-Analyse</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC-Tipps</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button><button type="button" data-source="sideboard" title="Sideboard dieses Decks: Karten, die mal im Deck waren oder noch hinein sollen (Binder-CSV aus Moxfield)">Sideboard</button><button type="button" data-source="lands" title="Manabasis des Decks: Landanzahl, Manaquellen je Farbe, Dual-Land-Familien und Katalog mit Preisen">Land-Base</button>
+    <button type="button" data-source="deck" title="Karten nach Tags: die des Decks oder Kandidaten aus deiner Sammlung">Tags</button><button type="button" data-source="cards" title="Deine Sammlung oder alle Karten eines Tags filtern und sortieren">Sammlung durchsuchen</button><button type="button" data-source="overview" title="Deck durchsuchen (z. B. legendäre Artefakte), Kategorien, Typen, Manakurve">Deck-Analyse</button><button type="button" data-source="edhrec" title="Beliebte Karten deines Commanders bei EDHREC, sortiert nach Lift">EDHREC-Tipps</button><button type="button" data-source="build" title="Deck um den Commander zusammenstellen: Karten aus EDHREC, Sammlung und allen Karten ins Main Deck oder Sideboard legen">Deckbau</button><button type="button" data-source="treatments" title="Treatments eines Sets (Showcase, Borderless …) mit Cardmarket-Preisen">Treatments</button><button type="button" data-source="sideboard" title="Sideboard dieses Decks: Karten, die mal im Deck waren oder noch hinein sollen (Binder-CSV aus Moxfield)">Sideboard</button><button type="button" data-source="lands" title="Manabasis des Decks: Landanzahl, Manaquellen je Farbe, Dual-Land-Familien und Katalog mit Preisen">Land-Base</button>
   </div>
   <div id="card-search-box">
     <input id="card-search" type="search" placeholder="Karte suchen, Tags ansehen …" autocomplete="off" aria-label="Karte suchen">
@@ -134,6 +136,50 @@
     </div>
     <div id="ed-note" role="status"></div>
     <div id="ed-groups"></div>
+  </section>
+  <section id="deckbuild" hidden>
+    <div id="db-pick" hidden>
+      <h2>Deckbau</h2>
+      <p>Der Deckbau geht vom Commander aus. Wähle ihn für dieses Deck:</p>
+      <div class="row ed-pick">
+        <input id="db-commander" list="db-cmd-list" maxlength="100" placeholder="Commander wählen …" autocomplete="off" aria-label="Commander">
+        <datalist id="db-cmd-list"></datalist>
+        <button id="db-pick-save" type="button" class="primary">Übernehmen</button>
+      </div>
+    </div>
+    <div id="db-main">
+      <div id="db-candidates">
+        <div class="toolbar">
+          <div class="seg" id="db-src" role="group" aria-label="Quelle"><button type="button" data-src="edhrec">EDHREC</button><button type="button" data-src="collection">Sammlung</button><button type="button" data-src="all">Alle Karten</button></div>
+          <label class="muted">Sortieren nach <select id="db-sort"></select></label>
+          <button id="db-dir" type="button"></button>
+          <div class="seg" id="db-view"><button type="button" data-view="images">Bilder</button><button type="button" data-view="names">Namen</button></div>
+          <strong id="db-summary"></strong>
+        </div>
+        <div class="row tight" id="db-search-row" hidden>
+          <input id="db-query" type="search" placeholder="Scryfall-Suche, z. B. t:artifact mv&lt;=2" autocomplete="off" aria-label="Alle Karten durchsuchen">
+          <button id="db-search" type="button" class="primary">Suchen</button>
+          <a href="https://scryfall.com/docs/syntax" target="_blank" rel="noopener">Syntax</a>
+        </div>
+        <div class="toolbar db-filters">
+          <input id="db-text" type="search" placeholder="Karten durchsuchen: Name, Typ oder Regeltext" autocomplete="off" aria-label="Gezeigte Quelle durchsuchen">
+          <label class="muted" id="db-owned-label">Besitz <select id="db-owned"><option value="">alle</option><option value="yes">habe ich</option><option value="no">fehlt</option></select></label>
+          <label class="muted" id="db-usage-label">In anderen Decks <select id="db-usage"><option value="">alle</option><option value="free">nur freie</option><option value="used">nur verbaute</option></select></label>
+          <label class="muted">Im Deck <select id="db-in-deck"><option value="">alle</option><option value="yes">ja</option><option value="no">nein</option></select></label>
+          <label class="muted">Im Sideboard <select id="db-in-side"><option value="">alle</option><option value="yes">ja</option><option value="no">nein</option></select></label>
+          <select id="db-type" aria-label="Kartentyp"><option value="">alle Typen</option></select>
+          <div class="seg" id="db-colors" role="group" aria-label="Farben (höchstens diese)"></div>
+          <label class="muted">Manawert <input id="db-cmc-min" type="number" min="0" placeholder="von"> – <input id="db-cmc-max" type="number" min="0" placeholder="bis" aria-label="Manawert bis"></label>
+          <label class="muted">Preis € <input id="db-price-min" type="number" min="0" step="0.1" placeholder="von"> – <input id="db-price-max" type="number" min="0" step="0.1" placeholder="bis" aria-label="Preis bis"></label>
+          <input id="db-tags" list="db-tag-list" placeholder="Tags, mit Komma = UND" aria-label="Tags" autocomplete="off">
+          <datalist id="db-tag-list"></datalist>
+          <button id="db-reset" type="button">Filter zurücksetzen</button>
+        </div>
+        <div id="db-note" role="status"></div>
+        <div id="db-result"></div>
+      </div>
+      <div id="db-stand" aria-label="Deckstand"></div>
+    </div>
   </section>
   <section id="mycards" hidden>
     <div class="ov-head"><h2 id="mc-title">Sammlung durchsuchen</h2><a id="mc-scryfall" target="_blank" rel="noopener" hidden>Bei Scryfall</a><span id="mc-info" class="muted"></span></div>
@@ -288,6 +334,7 @@
 </dialog>
 <script src="/static/browse.js"></script>
 <script src="/static/lands.js"></script>
+<script src="/static/deckbuild.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/chat.js"></script>
 </body>

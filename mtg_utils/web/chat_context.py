@@ -15,6 +15,7 @@ TABS = {
     "deck": "Tags (Karten des Decks nach Tag)", "collection": "Tags (Sammlung ohne Deck)",
     "alltag": "Tags (alle Karten eines Tags)", "cards": "Sammlung durchsuchen", "tag": "Sammlung durchsuchen (Tag)",
     "overview": "Deck-Analyse", "edhrec": "EDHREC-Tipps", "treatments": "Treatments", "lands": "Land-Base",
+    "build": "Deckbau",
 }
 
 

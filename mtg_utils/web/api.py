@@ -1,17 +1,17 @@
 """Deck-Auswertung als JSON für die Web-Oberfläche (ohne HTTP)."""
 
-import re
 from collections.abc import Callable, Iterable
 from urllib.parse import quote
 from typing import Any
 
 from .. import edhrec, lands as land_catalog, treatments
 from ..cards import Card
-from ..collection import config as collection_config
 from ..collection import moxfield
 from ..collection.models import Collection
 from ..deck import config as deck_config
 from ..deck.count import count_tags
+from ..deck.text import FOIL_MARK, LINE, PRINTING, PRINTING_PARTS, is_moxfield_csv, parse_deck
+from ..deck.usage import Usage
 from ..errors import MtgUtilsError
 from ..names import match_key
 from ..prices import pricing
@@ -22,36 +22,8 @@ from ..tags.index import TagIndex
 from . import config
 from .lookup import Fetch
 
-_LINE = re.compile(r"^(?:(\d+)\s*x?\s+)?(.+?)\s*$", re.IGNORECASE)
-_PRINTING = re.compile(r"\s+\([A-Za-z0-9]{2,6}\)(?:\s+\S+)*(?:\s+\*\w\*)?$")
-_PRINTING_PARTS = re.compile(r"\s+\(([A-Za-z0-9]{2,6})\)(?:\s+(\S+))?(?:\s+\S+)*(?:\s+\*\w\*)?$")
-
-
-def is_moxfield_csv(text: str) -> bool:
-    first = next((line for line in text.splitlines() if line.strip()), "")
-    return collection_config.MOXFIELD_COUNT in first and collection_config.MOXFIELD_NAME in first
-
-
-def parse_deck(text: str) -> Collection:
-    """Moxfield-CSV (Kopfzeile `Count,Name`) oder einfache Textliste."""
-    if is_moxfield_csv(text):
-        return moxfield.parse(text, include_proxies=True)
-    deck = Collection()
-    for line in text.splitlines():
-        line = line.strip()
-        if not line or line.startswith(config.LIST_IGNORED_PREFIXES):
-            continue
-        match = _LINE.match(_PRINTING.sub("", line))
-        if match:
-            deck.add(match.group(2), int(match.group(1) or 1))
-    return deck
-
-
 PrintKey = tuple[str, str]
 PrintFetch = Callable[[list[PrintKey]], dict[PrintKey, dict[str, Any]]]
-
-
-_FOIL_MARK = re.compile(r"\s\*[FE]\*\s*$", re.IGNORECASE)
 
 
 def deck_printings(text: str) -> dict[str, tuple[str, str, bool]]:
@@ -61,21 +33,20 @@ def deck_printings(text: str) -> dict[str, tuple[str, str, bool]]:
     `Collector Number` und `Foil`. Steht dieselbe Karte in mehreren Drucken im Deck, gilt der erste.
     """
     found: dict[str, tuple[str, str, bool]] = {}
-    first = next((line for line in text.splitlines() if line.strip()), "")
-    if collection_config.MOXFIELD_COUNT in first and collection_config.MOXFIELD_NAME in first:
+    if is_moxfield_csv(text):
         for row in moxfield.parse_rows(text, include_proxies=True):
             if row.set and row.number:
                 found.setdefault(match_key(row.name), (row.set, row.number.strip().lower(), bool(row.finish)))
         return found
     for line in text.splitlines():
         line = line.strip()
-        if not line or line.startswith(config.LIST_IGNORED_PREFIXES):
+        if not line or line.startswith(deck_config.LIST_IGNORED_PREFIXES):
             continue
-        printing = _PRINTING_PARTS.search(line)
-        match = _LINE.match(_PRINTING.sub("", line))
+        printing = PRINTING_PARTS.search(line)
+        match = LINE.match(PRINTING.sub("", line))
         if printing and printing.group(2) and match:
             found.setdefault(match_key(match.group(2)), (
-                printing.group(1).lower(), printing.group(2).lower(), bool(_FOIL_MARK.search(line))))
+                printing.group(1).lower(), printing.group(2).lower(), bool(FOIL_MARK.search(line))))
     return found
 
 
@@ -120,6 +91,7 @@ def card_json(card: Card) -> dict[str, Any]:
         "type_line": card.type_line,
         "mana_cost": card.mana_cost,
         "cmc": card.cmc,
+        "color_identity": card.color_identity,
         "edhrec_rank": card.edhrec_rank or None,
         "images": images if images["normal"] else None,
         "images_back": back if back["normal"] else None,
@@ -177,7 +149,7 @@ def assemble(
         if card is None or not card.oracle_id:
             continue
         number = len(cards)
-        entry = {"id": number, "copies": amount, **card_json(card),
+        entry = {"id": number, "copies": amount, **card_json(card), "oracle_text": card.oracle_text,
                  "price": _cheapest(card.name, *prices) if prices else None}
         cards.append(_printed(entry, (printings or {}).get(key), prices))
         own = index.tags_of(card.oracle_id)
@@ -216,25 +188,26 @@ def assemble(
     }
 
 
-def _empty(colors: str, unknown: list[str]) -> dict[str, Any]:
+def empty(colors: str, unknown: list[str]) -> dict[str, Any]:
     return {"total": 0, "tagged": 0, "colors": colors, "cards": [], "tags": [],
             "unknown": unknown, "untagged": []}
 
 
 def build_candidates(
     owned: Collection, deck_text: str, index: TagIndex, lookup: Fetch, restrict: bool = True,
-    prices: tuple[Catalog, PriceGuide] | None = None,
+    prices: tuple[Catalog, PriceGuide] | None = None, with_deck: bool = False, colors: str | None = None,
 ) -> dict[str, Any]:
     """Karten der Sammlung, die nicht im Deck stehen, im selben Format wie `build`.
 
-    Basic Lands zählen nicht. Mit `restrict` bleiben nur Karten in der Farbidentität des Decks.
+    Basic Lands zählen nicht. Mit `restrict` bleiben nur Karten in der Farbidentität `colors`
+    (Standard: Farben des Decks). Mit `with_deck` bleiben auch die Karten, die im Deck stehen.
     Mit `prices` trägt jede Karte ihren kleinsten Cardmarket-Trend (`price`).
     """
     deck = parse_deck(deck_text)
-    deck_colors = build(deck_text, index, lookup)["colors"]
+    deck_colors = build(deck_text, index, lookup)["colors"] if colors is None else colors
     rest = Collection()
     for key, amount in owned.counts.items():
-        if key not in deck.counts:
+        if with_deck or key not in deck.counts:
             rest.add(owned.names[key], amount)
     found = lookup(rest.names.values())
     keep = Collection()
@@ -248,8 +221,20 @@ def build_candidates(
         keep.add(rest.names[key], amount)
     unknown = sorted(n for k, n in keep.names.items() if k not in found)
     if not any(k in found for k in keep.counts):
-        return _empty(deck_colors, unknown)
+        return empty(deck_colors, unknown)
     return assemble(keep, found, index, deck_colors, prices)
+
+
+def annotate(data: dict[str, Any], owned: Collection | None, usage: Usage) -> dict[str, Any]:
+    """Besitz (`owned`, `None` = unbekannt) und Belegung durch andere Decks (`used_in`) je Karte eintragen.
+
+    Basic Lands werden nicht auf Belegung geprüft.
+    """
+    for card in data["cards"]:
+        basic = card["type_line"].startswith("Basic")
+        card["owned"] = None if owned is None else owned.amount(card["name"])
+        card["used_in"] = [] if basic else usage.get(match_key(card["name"]), [])
+    return data
 
 
 _TYPE_ORDER = ("land", "creature", "planeswalker", "battle", "instant", "sorcery", "artifact", "enchantment")

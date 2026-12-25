@@ -30,6 +30,8 @@ class Card:
     """EDHREC-Rang (1 = am beliebtesten); 0 = kein Rang."""
     oracle_text: str = ""
     """Regeltext; bei mehrseitigen Karten alle Seiten, durch ` // ` getrennt."""
+    commander_legality: str = ""
+    """Status im Commander-Format laut Scryfall (`legal`, `not_legal`, `banned`); leer = unbekannt."""
 
 
 def _images(uris: Any) -> tuple[str, str]:
@@ -65,6 +67,7 @@ def _card(data: Any) -> Card:
             *back,
             int(data.get("edhrec_rank") or 0),
             _oracle_text(data),
+            str((data.get("legalities") or {}).get("commander") or ""),
         )
     except (KeyError, IndexError, TypeError, AttributeError):
         raise MtgUtilsError("Scryfall: unerwartete Antwort.") from None

@@ -34,3 +34,8 @@ DEFAULT_BLACKLIST = (
 # Sortiert nach EDHREC-Rang (beliebteste Karten zuerst)
 TAG_URL_TEMPLATE = "https://scryfall.com/search?order=edhrec&q=otag%3A{slug}+id%3C%3D{colors}"
 COLORLESS = "c"
+
+# Textliste: `2 Sol Ring`, `2x Sol Ring`, `Sol Ring`; Zeilen mit diesen Anfängen sind Kommentare
+LIST_IGNORED_PREFIXES = ("//", "#")
+
+COMMANDER_DECK_SIZE = 100
