@@ -39,7 +39,7 @@ Antworten und Fehlerformat wie in [web.md](web.md), Abschnitt 4.
 
 | Route | Zweck |
 | --- | --- |
-| `GET /api/decks/<id>/edhrec[?refresh=1]` | EDHREC-Karten des Commanders des Decks im Format von `data` (je Karte zusätzlich `group`, `lift`, `synergy`, `inclusion`, `num_decks`, `in_deck`, `owned`, `used_in` (siehe [deckbau.md](deckbau.md)), `price` = kleinster Cardmarket-Trend aller Drucke, `null` ohne Preis), plus `commander`, `slug`, `fetched`, `stale`, `error`, `decks`, `owned_known`; ohne Commander `400` |
+| `GET /api/decks/<id>/edhrec[?refresh=1]` | EDHREC-Karten des Commanders des Decks im Format von `data` (je Karte zusätzlich `group`, `lift`, `synergy`, `inclusion`, `num_decks`, `in_deck`, `owned`, `used_in` (siehe [deckbau.md](deckbau.md)), `price` = Cardmarket-Trend des eigenen Drucks, sonst der kleinste aller Drucke, `null` ohne Preis; siehe „Welcher Druck“ in [web.md](web.md)), plus `commander`, `slug`, `fetched`, `stale`, `error`, `decks`, `owned_known`; ohne Commander `400` |
 
 ## 4. Oberfläche
 - **EDHREC-Reiter (ganz rechts):** Oben Commander-Feld (Namen aus dem Deck als Vorschlag,

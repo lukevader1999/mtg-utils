@@ -39,6 +39,9 @@ Vor einer Änderung die passende Spec lesen.
   stderr, Exit-Code != 0.
 - Dateien atomar schreiben (temporäre Datei, dann ersetzen).
 - URLs, Spaltennamen, Texte und Grenzwerte gehören in die jeweilige `config.py`.
+- **Karten im Besitz erscheinen in jeder Ansicht im eigenen Druck** (Bild, Foil, Preis): erst der im Deck genannte Druck,
+  dann der eigene, sonst der Standarddruck. Auch neue Ansichten nutzen dafür `web/own_prints.py`; Regel und Ausnahmen
+  stehen in `specs/web.md` („Welcher Druck“).
 - Downloads über `cache.load`, Scryfall-Anfragen über `scryfall.py`; dessen Pausen nicht entfernen.
 - Pfade über `pathlib`, lauffähig unter Windows, macOS und Linux (Docker).
 - Type Hints. Oberflächentexte, Fehlermeldungen, Kommentare, Specs und Commits sind deutsch.

@@ -165,9 +165,10 @@ def _take(text: str, name: str) -> tuple[str, _Entry]:
     raise MtgUtilsError(f"„{name}“ steht nicht in dieser Liste.")
 
 
-def add(text: str, name: str) -> str:
-    """Eine Kopie hinzufügen; eine neue Zeile bekommt keine Druckangabe."""
-    return _put(text, _Entry(name))
+def add(text: str, name: str, printing: tuple[str, str, str] | None = None) -> str:
+    """Eine Kopie hinzufügen. `printing` (Set, Sammlernummer, Ausführung) gilt nur für eine neue Zeile."""
+    known = any(match_key(entry.name) == match_key(name) for _, _, entry in _open(text).entries())
+    return _put(text, _Entry(name) if known or printing is None else _Entry(name, *printing))
 
 
 def remove(text: str, name: str) -> str:

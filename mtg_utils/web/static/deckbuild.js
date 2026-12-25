@@ -14,7 +14,7 @@ const DB_SORTS = {
   synergy: ["Synergie", (c) => dbEdValue(c, "synergy"), false, (v) => (v == null ? "ohne Synergie" : `Synergie ${v > 0 ? "+" : ""}${percent(v)}`)],
   inclusion: ["Verbreitung", (c) => dbEdValue(c, "inclusion"), false, (v) => (v == null ? "ohne Verbreitung" : `Verbreitung ${percent(v)}`)],
   edhrec: ["EDHREC-Rang", (c) => c.edhrec_rank, true, (v) => (v == null ? "ohne Rang" : `EDHREC #${v}`)],
-  price: ["Preis", (c) => c.price, false, (v) => (v == null ? "kein Preis" : eur(v))],
+  price: ["Preis", (c) => c.price, false, (v, c) => (v == null ? "kein Preis" : cardPrice(c))],
   cmc: ["Manawert", (c) => c.cmc, true, (v) => `MW ${v}`],
   name: ["Name", (c) => c.name, true, () => null],
 };
@@ -71,9 +71,16 @@ function usageText(c) {
     main && c.owned > 1 && `${dbFree(c)} von ${c.owned} frei`].filter(Boolean).join(" · ");
 }
 function ownershipDetail(card) {
-  if (card.owned == null || card.used_in === undefined) return [];
+  if (card.owned == null) return [];
   const own = dbBasic(card) ? "Basic Land: gilt als vorhanden." : card.owned > 0 ? `Besitz: ${card.owned}×` : "Nicht in der Sammlung.";
-  return [own, usageText(card)].filter(Boolean).map((l) => h("p", {}, l));
+  return [own, usageText(card)].filter(Boolean).map((l) => h("p", {}, l)).concat(ownPrintsDetail(card));
+}
+// Alle eigenen Drucke der Karte; der gezeigte ist markiert
+function ownPrintsDetail(card) {
+  if (!card.owned_prints?.length) return [];
+  const shown = (p) => card.print?.set === p.set && card.print.number.toLowerCase() === p.number && !!card.foil === !!p.finish;
+  return [h("p", {}, "Deine Drucke:"), h("ul", { class: "own-prints" }, card.owned_prints.map((p) => h("li", {},
+    `${p.count}× ${p.set.toUpperCase()} ${p.number}${p.finish ? (p.finish === "etched" ? " Etched" : " Foil") : ""}`, shown(p) && h("span", { class: "muted" }, " (gezeigt)"))))];
 }
 
 // ---------- Stand von Main Deck und Sideboard ----------
@@ -217,12 +224,12 @@ function dbListButtons(name, list) {
 function dbTile(card) {
   const images = state.view === "images";
   const open = () => showDetail(card, { ds: dbData(), where: "build" });
-  const metric = DB_SORTS[db.sort][3](DB_SORTS[db.sort][1](card) ?? null);
+  const metric = DB_SORTS[db.sort][3](DB_SORTS[db.sort][1](card) ?? null, card);
   const mark = h("span", { class: "stat" }), actions = h("div", { class: "db-actions" });
   const own = dbOwnText(card), usage = usageText(card);
   const info = (own || usage) && h("div", { class: "db-own" + (own.startsWith("Fehlt") ? " missing" : own === "Verbaut" ? " taken" : "") },
     [usage && own === "Verbaut" ? null : own, usage].filter(Boolean).join(" · "));
-  const face = h("div", { class: images ? "card" + (card.images ? "" : " noimg") : "db-name", tabindex: 0, role: "button", "aria-label": card.name,
+  const face = h("div", { class: images ? "card" + (card.images ? "" : " noimg") + (card.foil ? " foil" : "") : "db-name", tabindex: 0, role: "button", "aria-label": card.name,
     onclick: open, onkeydown: (e) => { if (e.key === "Enter") open(); } },
     images && card.images ? h("img", { src: card.images.normal, alt: card.name, loading: "lazy" }) : h("span", {}, card.name),
     metric && h("span", { class: images ? "ind" : "muted" }, images ? metric : ` · ${metric}`), mark);

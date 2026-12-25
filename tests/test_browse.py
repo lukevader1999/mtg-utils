@@ -94,3 +94,10 @@ def test_build_tag(tmp_path):
     assert len(calls) == 2  # beim zweiten Mal nur die unbekannte Karte erneut
     with pytest.raises(MtgUtilsError):
         browse.build_tag("unbekannt", index, oracles, guide, catalog, owned)
+
+    # im Besitz: der eigene Druck samt Preis; andere Karten bleiben beim Standarddruck
+    mine = {**browse._print_data(scryfall_card(("ltc", "284"))), "cardmarket_id": 7, "own": True, "foil": False,
+            "images": {"small": "s", "normal": "mein"}}
+    signet, ring = browse.build_tag("ramp", index, oracles, guide, catalog, owned, lambda names: {"sol ring": mine})["cards"]
+    assert ring["images"]["normal"] == "mein" and (ring["set"], ring["number"], ring["price"]) == ("ltc", "284", 2.0)
+    assert ring["print"]["own"] and "print" not in signet

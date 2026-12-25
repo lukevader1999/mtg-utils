@@ -27,7 +27,8 @@ Deck steckt und was fehlt.
 - Gespeichert bleibt der Text (`text` und `sideboard`), es gibt kein zweites Deckformat. Die Änderung ist
   eine reine Funktion (`deck/edit.py`, Text rein, Text raus) für Textliste und Moxfield-CSV.
 - Unberührte Zeilen bleiben unverändert (Kommentare, Druckangaben, Foil, CSV-Spalten). Hinzufügen erhöht
-  eine vorhandene Zeile der Karte, sonst wird eine neue ohne Druckangabe angehängt. Entfernen verringert
+  eine vorhandene Zeile der Karte, sonst wird eine neue
+  mit dem eigenen Druck angehängt (z. B. `1 Sol Ring (C21) 263`), ohne Besitz ohne Druckangabe. Entfernen verringert
   die erste passende Zeile und löscht sie bei 0. Verschieben nimmt die Druckangabe mit;
   im Ziel wird dann nur eine Zeile desselben Drucks erhöht, sonst eine neue angehängt. Ein leeres Ziel übernimmt das
   Format der Quelle (CSV samt Kopfzeile). In einer Textliste geht die Proxy-Kennzeichnung verloren.
@@ -91,6 +92,7 @@ Neuer Reiter „Deckbau“, zwei Bereiche (auf dem Handy untereinander):
 
 - **Links Kandidaten:** Umschalter „EDHREC / Sammlung / Alle Karten“, darunter gemeinsame Filter und
   Sortierung, die beim Umschalten erhalten bleiben. Bilder oder Namen, Kartendialog wie überall.
+  Karten im Besitz zeigen den eigenen Druck samt Preis ([web.md](web.md), „Welcher Druck“).
   - Textsuche in der gewählten Quelle, z. B. der Sammlung: Name, Typ und Regeltext, mehrere Wörter gelten zugleich,
     ohne Rücksicht auf Groß-/Kleinschreibung und Akzente. Sie läuft beim Tippen im Browser, ohne Anfrage.
   - Filter: Besitz (3.3), in anderen Decks verbaut (3.4: alle / nur freie / nur verbaute), im Deck, im Sideboard (je alle / ja / nein), Kartentyp, Manawert, Preis, Tags,

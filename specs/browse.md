@@ -33,9 +33,9 @@ Antworten und Fehlerformat wie in [web.md](web.md), Abschnitt 4.
 
 ## 4. Alle Karten eines Tags
 - **Alle Karten eines Tags:** `GET /api/tags/<slug>/cards` liefert alle Karten mit dem Tag oder
-  einem seiner Nachfahren (laut Tag-Datei) mit den Feldern von „Meine Sammlung“ (Druck: den von
-  Scryfall gewählten), dazu `direct` (direkt getaggt), `owned` (Anzahl in der Sammlung, `null` ohne
-  Sammlung) und `price` (kleinster Cardmarket-Trend aller Produkte des Namens laut Katalog), sowie
+  einem seiner Nachfahren (laut Tag-Datei) mit den Feldern von „Meine Sammlung“ (Druck: der eigene,
+  sonst der von Scryfall gewählte, siehe „Welcher Druck“ in [web.md](web.md)), dazu `direct` (direkt getaggt), `owned` (Anzahl in der Sammlung, `null` ohne
+  Sammlung) und `price` (Cardmarket-Trend des eigenen Drucks, sonst der kleinste aller Produkte des Namens laut Katalog), sowie
   `tag` `{slug, label, search_uri}`, `tags`, `missing` (von Scryfall nicht gelieferte Karten),
   `owned_known`, `price_date`. Unbekannter Tag: `400`. Die Karten kommen nach `oracle_id`
   aus dem Kartenindex, sonst von Scryfall `cards/collection`. In der Oberfläche

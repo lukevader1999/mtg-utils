@@ -167,7 +167,7 @@ function mcSorted(cards) {
 // Kartenmarke: Set und die Kennzahl der Sortierung (sonst der Preis)
 function mcBadge(c) {
   const tag = mcMode() === "tag";
-  const price = c.price == null ? "kein Preis" : tag ? `ab ${eur(c.price)}` : eur(c.price);
+  const price = c.price == null ? "kein Preis" : tag ? (c.print?.own ? cardPrice(c) : `ab ${eur(c.price)}`) : eur(c.price);
   const signed = (v) => (v > 0 ? "+" : "") + eur(v);
   const metric = {
     total: () => (c.price == null ? price : `${eur(c.price * c.copies)} gesamt`),
@@ -187,9 +187,9 @@ function mcBadge(c) {
 function mcDetail(card) {
   if (mcMode() === "tag") {
     const label = state.tagLabel;
-    return [card.price == null ? "Kein Cardmarket-Preis bekannt." : `Cardmarket-Trend ab ${eur(card.price)} (günstigster Druck)`,
+    return [card.price == null ? "Kein Cardmarket-Preis bekannt." : card.print?.own ? `Cardmarket-Trend: ${cardPrice(card)} (dein Druck)` : `Cardmarket-Trend ab ${eur(card.price)} (günstigster Druck)`,
       card.owned == null ? "Besitz unbekannt (keine Sammlung)." : card.owned ? `Besitz: ${card.owned}×` : "Nicht in der Sammlung.",
-      card.direct ? `Direkt mit „${label}“ getaggt.` : `Über einen Kind-Tag von „${label}“.`].map((l) => h("p", {}, l));
+      card.direct ? `Direkt mit „${label}“ getaggt.` : `Über einen Kind-Tag von „${label}“.`].map((l) => h("p", {}, l)).concat(ownPrintsDetail(card));
   }
   const lines = [`${card.set_name || card.set.toUpperCase()} · Nr. ${card.number}${card.rarity ? ` · ${card.rarity}` : ""}`,
     `Besitz: ${card.copies}×${card.finish ? ` (${card.finish})` : ""}${card.languages.length ? ` · ${card.languages.join(", ")}` : ""}`,
@@ -230,7 +230,7 @@ function renderMine() {
   mcFill(d);
   mcSyncInputs();
   $("#mc-info").textContent = `Preise: Cardmarket-Trend vom ${new Date(d.price_date).toLocaleDateString("de-DE")}`
-    + (tag ? ", günstigster Druck" : "");
+    + (tag ? ", eigener Druck, sonst der günstigste" : "");
   const notes = tag
     ? [d.missing > 0 && `${d.missing} getaggte Karten hat Scryfall nicht geliefert.`,
        !d.owned_known && "Keine Sammlung gefunden: Besitz ist unbekannt."]

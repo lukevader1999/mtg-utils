@@ -213,27 +213,31 @@ def _tag_list(oracle_ids: list[str], index: TagIndex) -> list[dict[str, Any]]:
 
 def build_tag(
     slug: str, index: TagIndex, oracles: PrintLookup, guide: PriceGuide, catalog: Catalog,
-    owned: Collection | None,
+    owned: Collection | None, own: api.OwnFetch | None = None,
 ) -> dict[str, Any]:
-    """Alle Karten mit dem Tag (oder einem Kind-Tag), mit günstigstem Cardmarket-Trend und Besitz."""
+    """Alle Karten mit dem Tag (oder einem Kind-Tag), mit Besitz; Druck und Preis: der eigene (`own`), sonst der günstigste."""
     tag = index.tag_by_slug(slug)
     if tag is None:
         raise MtgUtilsError(f"Unbekannter Tag „{slug}“.")
     tagged = index.oracle_ids(tag.slug)
     found = oracles([(oracle_id,) for oracle_id in sorted(tagged)])
+    prints = own(data["name"] for data in found.values()) if own else {}
     result: list[dict[str, Any]] = []
     oracle_ids: list[str] = []
     for (oracle_id,), data in sorted(found.items(), key=lambda item: item[1]["name"]):
         match = catalog.find(data["name"])
         prices = [guide.prices[i] for i in match.product_ids if i in guide.prices] if match else []
-        result.append({
-            **{k: v for k, v in data.items() if k not in ("oracle_id", "cardmarket_id")},
+        printed = prints.get(match_key(data["name"]))
+        shown = {**data, **{k: printed[k] for k in ("set", "set_name", "number", "released", "rarity") if k in printed}} \
+            if printed else data
+        result.append(api.printed_entry({
+            **{k: v for k, v in shown.items() if k not in ("oracle_id", "cardmarket_id")},
             "id": len(result),
             "copies": 1,
             "direct": tagged[oracle_id],
             "owned": None if owned is None else owned.amount(data["name"]),
             "price": pricing.minimum(p.trend for p in prices),
-        })
+        }, printed, (catalog, guide)))
         oracle_ids.append(oracle_id)
     return {
         "tag": {"slug": tag.slug, "label": tag.label,

@@ -81,14 +81,27 @@ Alle Antworten sind JSON (UTF-8), Fehler `{"error": "<Meldung>"}` mit passendem 
   ein Typ, höchstens 30 Kategorien. Ungültiges: `400`, nichts wird gespeichert.
 - Eingabe `text`: Moxfield-CSV (Kopfzeile `Count,Name`, Proxys zählen mit) oder Textliste
   (`1 Sol Ring`, `2x Wrath (C21) 263`, `Plains`; `//` und `#` sind Kommentare).
+- **Welcher Druck (Regel für alle Ansichten):** Bild, Foil-Glanz, Preis und Scryfall-Link einer Karte stammen von
+  1. dem Druck, den das Deck bzw. Sideboard nennt (nächster Punkt),
+  2. sonst dem **eigenen Druck** aus der Sammlung: dem mit den meisten Exemplaren (Ausführungen zusammengezählt), bei
+     Gleichstand dem neueren; gezeigt wird seine häufigere Ausführung, bei Gleichstand Non-Foil,
+  3. sonst dem Standarddruck mit dem kleinsten Cardmarket-Trend aller Drucke.
+
+  Das gilt für Tags (alle drei Quellen), „Alle Karten eines Tags“, Deck-Analyse, EDHREC-Tipps, Deckbau, Sideboard,
+  Land-Base und Kartensuche. Ausnahmen: „Meine Sammlung“ und Treatments zeigen ohnehin jeden Druck einzeln; im
+  Landkatalog bleibt der Preis der günstigste, weil Budget und Familien danach vergleichen. Proxys zählen nicht als
+  Besitz. Kennt Scryfall einen eigenen Druck nicht, gilt der nächsthäufige; bei einem Fehler beim Abruf der
+  Standarddruck. Code: `collection/prints.py` (Auswahl) und `web/own_prints.py` (`OwnPrints`, einmal je App).
+  Karten mit bestimmtem Druck tragen `print` (`{set, number, own}`, `own`: aus der Sammlung gewählt), dazu
+  `owned_prints` (`[{set, number, finish, count}]`); der Kartendialog listet damit alle eigenen Drucke auf.
 - **Druck im Deck:** Nennt das Deck einen Druck (Textzeile `(SET) Nummer`, CSV-Spalten `Edition` und
   `Collector Number`), zeigen `images` und `images_back` dieser Karte den Druck, nicht den Standarddruck
   (`api.deck_printings`, `api.printing_cards`). Die Drucke kommen über `browse.PrintLookup` (Set + Sammlernummer,
   Kartenindex, sonst Scryfall, mit Zwischenspeicher). Steht dieselbe Karte in mehreren Drucken im Deck, gilt der
-  erste. Karten ohne Druckangabe, unbekannte Drucke und ein Fehler beim Abruf lassen den Standarddruck stehen.
+  erste. Karten ohne Druckangabe folgen der Regel oben; ein unbekannter Druck und ein Fehler beim Abruf lassen den Standarddruck stehen.
   Der Preis (`price`) ist dann der Cardmarket-Trend **genau dieses Drucks** (über seine `cardmarket_id`), bei Foil
   (CSV-Spalte `Foil` = `foil`/`etched`, Textliste `*F*`/`*E*`) der Foil-Trend; die Karte trägt dann `foil: true`. Foil-Karten tragen im Browser einen dezenten, stehenden Glanz (CSS-Regenbogenstreifen über Bild, Hover-Vorschau und Detailansicht).
-  Hat der Druck dort keinen Preis, ist `price` `null`; ohne Druckangabe oder ohne `cardmarket_id` bleibt es der
+  Hat der Druck dort keinen Preis, ist `price` `null`; ohne Druck (genannt oder eigen) oder ohne `cardmarket_id` bleibt es der
   kleinste Trend aller Drucke. Tags und Zählung hängen weiter an Name und `oracle_id`. Das gilt für `data` (Tags, Übersicht, Deck-Ansicht)
   und für `lands_all` der Land-Base (`api.lands_of_deck`); Rückgabe sonst unverändert.
 - Blacklist-Einträge sind Tag-Slugs oder Muster mit `*` und `?`; gespeichert wird getrimmt,
@@ -228,6 +241,7 @@ Der KI-Chat (Panel rechts in jedem Reiter, Routen unter `/api/chat`) steht volls
       api.py      Deck-Auswertung zu JSON (ohne HTTP, ohne Netzwerk)
       store.py    Speicher: Decks und Blacklist als JSON-Dateien
       app.py      Routen: (Methode, Pfad, Inhalt) -> (Status, JSON), ohne HTTP
+      own_prints.py  eigener Druck je Karte, für alle Ansichten
       browse.py   „Meine Sammlung“ und „Alle Karten eines Tags“: Drucke und Karten, Preise, Tags
       chat_context.py  Deck-Kontext für den KI-Chat
       (im Paketstamm: edhrec.py: EDHREC-Seiten, Parser, dauerhafter Speicher; precons.py: Precon-Listen von MTGJSON;
@@ -252,6 +266,7 @@ Karten-Abfrager:
   beim Öffnen, Blacklist-Grenzen, Routen und Methoden.
 - `tests/test_browse.py` (Sammlung und Tag-Ansicht), `tests/test_precons.py`, `tests/test_treatments.py`
   (Sets, Treatments, Franchises, Fortschritt).
+- `tests/test_own_prints.py`: eigener Druck (Auswahl, Rückfälle, alle Routen).
 - `tests/test_deckbau.py`: Deckbau (siehe [deckbau.md](deckbau.md)).
 - `tests/test_lands.py`: Klassifikation der Landfamilien, Katalog, Manaquellen (Fetchlands und Farbidentität), Route `/api/lands`.
 - `lookup.py`: Zwischenspeicher im Speicher und auf der Festplatte (Neustart, Ablauf, `refresh`,
@@ -279,6 +294,4 @@ Filter nach Moxfield-Bindern (der CSV-Export enthält sie nicht), Rate-Limit und
   (Vorwärmen der Sammlung beim Start), falls die erste Abfrage nach einem Neustart stört.
 - Bilder der Drucke im Deck: Für Karten mit Druckangabe bleibt der Standarddruck nicht stehen (siehe „Druck im
   Deck“ oben). Offen ist nur: Dieselbe Karte in mehreren Drucken im Deck zeigt heute eine Kachel mit dem ersten
-  Druck (eine Kachel mit Zähler oder je Druck eine Kachel?; `Collection` zählt pro Name). Kandidaten aus der
-  Sammlung, EDHREC-Karten, Deck-Analyse und der Land-Katalog zeigen weiter den Standarddruck; bei der Sammlung
-  stünde der Druck in der CSV.
+  Druck (eine Kachel mit Zähler oder je Druck eine Kachel?; `Collection` zählt pro Name).

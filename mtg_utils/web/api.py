@@ -24,6 +24,8 @@ from .lookup import Fetch
 
 PrintKey = tuple[str, str]
 PrintFetch = Callable[[list[PrintKey]], dict[PrintKey, dict[str, Any]]]
+OwnFetch = Callable[[Iterable[str]], dict[str, dict[str, Any]]]
+"""Namen -> eigener Druck je Karte (`own_prints.OwnPrints`)."""
 
 
 def deck_printings(text: str) -> dict[str, tuple[str, str, bool]]:
@@ -50,6 +52,15 @@ def deck_printings(text: str) -> dict[str, tuple[str, str, bool]]:
     return found
 
 
+def shown_prints(
+    text: str, deck: Collection, print_lookup: PrintFetch | None, own: OwnFetch | None,
+) -> dict[str, dict[str, Any]]:
+    """Druck je Karte eines Decks: der im Deck genannte, sonst der eigene; fehlt beides, gilt der Standarddruck."""
+    named = deck_printings(text)
+    result = own(n for k, n in deck.names.items() if k not in named) if own else {}
+    return {**result, **printing_cards(text, print_lookup)}
+
+
 def printing_cards(text: str, print_lookup: PrintFetch | None) -> dict[str, dict[str, Any]]:
     """Karten der im Deck genannten Drucke, je Karte (`match_key`), mit `foil`; leer, wenn nichts zu holen ist.
 
@@ -68,10 +79,11 @@ def printing_cards(text: str, print_lookup: PrintFetch | None) -> dict[str, dict
 def build(
     text: str, index: TagIndex, lookup: Fetch, colors: str | None = None,
     prices: tuple[Catalog, PriceGuide] | None = None, print_lookup: PrintFetch | None = None,
+    own: OwnFetch | None = None,
 ) -> dict[str, Any]:
     """Alles, was der Browser zum Filtern braucht, in einer Antwort (mit `prices`: Preis je Karte).
 
-    Mit `print_lookup` zeigen die Bilder den Druck, den das Deck nennt (sonst den Standarddruck).
+    Mit `print_lookup` zeigen die Bilder den Druck, den das Deck nennt, mit `own` sonst den eigenen (`shown_prints`).
     """
     deck = parse_deck(text)
     if not deck.counts:
@@ -79,7 +91,7 @@ def build(
     if len(deck.counts) > config.MAX_CARDS:
         raise MtgUtilsError(f"Zu viele Karten (höchstens {config.MAX_CARDS}).")
     return assemble(deck, lookup(deck.names.values()), index, colors, prices,
-                    printing_cards(text, print_lookup))
+                    shown_prints(text, deck, print_lookup, own))
 
 
 def card_json(card: Card) -> dict[str, Any]:
@@ -110,10 +122,10 @@ def card_info(card: Card, index: TagIndex) -> dict[str, Any]:
     return {**card_json(card), "direct": listed(own), "inherited": listed(everything - own)}
 
 
-def _printed(
+def printed_entry(
     entry: dict[str, Any], printed: dict[str, Any] | None, prices: tuple[Catalog, PriceGuide] | None = None,
 ) -> dict[str, Any]:
-    """Bilder und Preis des Drucks aus dem Deck statt der Standardwerte (ohne Druck bleibt `entry` unverändert).
+    """Bilder und Preis des Drucks (aus dem Deck oder der eigene) statt der Standardwerte (ohne Druck bleibt `entry` unverändert).
 
     Der Preis ist der Cardmarket-Trend genau dieses Drucks, bei Foil der Foil-Trend (`null`, wenn es dafür
     keinen gibt). Kennt der Druck keine `cardmarket_id`, bleibt der günstigste Preis über alle Drucke.
@@ -122,6 +134,10 @@ def _printed(
         return entry
     if printed.get("images"):
         entry["images"], entry["images_back"] = printed["images"], printed.get("images_back")
+    if printed.get("scryfall_uri"):
+        entry["scryfall_uri"] = printed["scryfall_uri"]
+    if printed.get("set"):
+        entry["print"] = {"set": printed["set"], "number": printed.get("number", ""), "own": bool(printed.get("own"))}
     if printed.get("foil"):
         entry["foil"] = True
     if prices and printed.get("cardmarket_id"):
@@ -151,7 +167,7 @@ def assemble(
         number = len(cards)
         entry = {"id": number, "copies": amount, **card_json(card), "oracle_text": card.oracle_text,
                  "price": _cheapest(card.name, *prices) if prices else None}
-        cards.append(_printed(entry, (printings or {}).get(key), prices))
+        cards.append(printed_entry(entry, (printings or {}).get(key), prices))
         own = index.tags_of(card.oracle_id)
         if not own:
             untagged.append(number)
@@ -196,6 +212,7 @@ def empty(colors: str, unknown: list[str]) -> dict[str, Any]:
 def build_candidates(
     owned: Collection, deck_text: str, index: TagIndex, lookup: Fetch, restrict: bool = True,
     prices: tuple[Catalog, PriceGuide] | None = None, with_deck: bool = False, colors: str | None = None,
+    own: OwnFetch | None = None,
 ) -> dict[str, Any]:
     """Karten der Sammlung, die nicht im Deck stehen, im selben Format wie `build`.
 
@@ -222,17 +239,20 @@ def build_candidates(
     unknown = sorted(n for k, n in keep.names.items() if k not in found)
     if not any(k in found for k in keep.counts):
         return empty(deck_colors, unknown)
-    return assemble(keep, found, index, deck_colors, prices)
+    return assemble(keep, found, index, deck_colors, prices, own(keep.names.values()) if own else None)
 
 
-def annotate(data: dict[str, Any], owned: Collection | None, usage: Usage) -> dict[str, Any]:
-    """Besitz (`owned`, `None` = unbekannt) und Belegung durch andere Decks (`used_in`) je Karte eintragen.
+def annotate(
+    data: dict[str, Any], owned: Collection | None, usage: Usage, prints: Callable[[str], list[dict[str, Any]]],
+) -> dict[str, Any]:
+    """Besitz (`owned`, `None` = unbekannt), eigene Drucke (`owned_prints`) und Belegung durch andere Decks (`used_in`) je Karte eintragen.
 
     Basic Lands werden nicht auf Belegung geprüft.
     """
     for card in data["cards"]:
         basic = card["type_line"].startswith("Basic")
         card["owned"] = None if owned is None else owned.amount(card["name"])
+        card["owned_prints"] = prints(card["name"])
         card["used_in"] = [] if basic else usage.get(match_key(card["name"]), [])
     return data
 
@@ -249,16 +269,16 @@ def type_group(type_line: str) -> str:
 def build_edhrec(
     page: edhrec.Page, deck: Collection, owned: Collection | None, index: TagIndex, lookup: Fetch,
     precon: Iterable[str] = (),
-    prices: tuple[Catalog, PriceGuide] | None = None,
+    prices: tuple[Catalog, PriceGuide] | None = None, own: OwnFetch | None = None,
 ) -> dict[str, Any]:
     """EDHREC-Karten eines Commanders im Format von `build`, mit Lift, Gruppe, Besitzstatus und Preis.
 
-    `price` ist der kleinste Cardmarket-Trend aller Drucke der Karte (`null` ohne Preis).
+    `price` ist der Trend des eigenen Drucks (`own`), sonst der kleinste aller Drucke (`null` ohne Preis).
     """
     wanted = Collection()
     for card in page.cards:
         wanted.add(card.name, 1)
-    data = assemble(wanted, lookup(wanted.names.values()), index)
+    data = assemble(wanted, lookup(wanted.names.values()), index, None, prices, own(wanted.names.values()) if own else None)
     by_key = {match_key(c.name): c for c in page.cards}
     in_precon = {match_key(name) for name in precon}
     for card in data["cards"]:
@@ -272,7 +292,6 @@ def build_edhrec(
             in_deck=match_key(card["name"]) in deck.counts,
             owned=None if owned is None else owned.amount(card["name"]),
             in_precon=match_key(card["name"]) in in_precon,
-            price=_cheapest(card["name"], *prices) if prices else None,
         )
     return data
 
@@ -365,17 +384,21 @@ def _cardmarket(land: land_catalog.LandCard) -> str:
 
 def build_lands(
     catalog: list[land_catalog.LandCard], prices: tuple[Catalog, PriceGuide] | None = None,
-    deck: dict[str, Any] | None = None,
+    deck: dict[str, Any] | None = None, own: OwnFetch | None = None,
 ) -> dict[str, Any]:
-    """Landkatalog (alle Familien, je Karte einmal, mit Preis) und optional die Auswertung eines Decks."""
-    cards = [{
+    """Landkatalog (alle Familien, je Karte einmal, mit Preis) und optional die Auswertung eines Decks.
+
+    Mit `own` zeigen Bilder den eigenen Druck. Der Preis bleibt der günstigste, weil Budget und Familien danach vergleichen.
+    """
+    prints = own(land.card.name for land in catalog) if own else {}
+    cards = [printed_entry({
         **card_json(land.card),
         "family": land.family,
         "colors": land.colors,
         "legal": None if land.legal is None else list(land.legal),
         "price": _cheapest(land.card.name, *prices) if prices else None,
         "cardmarket_uri": _cardmarket(land),
-    } for land in catalog if land.family in land_catalog.FAMILY_BY_KEY]
+    }, prints.get(match_key(land.card.name))) for land in catalog if land.family in land_catalog.FAMILY_BY_KEY]
     return {
         "formats": [{"key": k, "label": v} for k, v in land_catalog.FORMATS],
         "families": [{"key": f.key, "label": f.label, "condition": f.condition, "size": f.size}
@@ -420,7 +443,7 @@ def lands_of_deck(
         shown = land.card if land else card
         slugs = frozenset(t.slug for t in index.tags_of(shown.oracle_id, include_ancestors=True)) \
             if index and shown and shown.oracle_id else None
-        every.append(_printed({**(card_json(shown) if shown else {"name": name}), "copies": amount, "kind": kind,
+        every.append(printed_entry({**(card_json(shown) if shown else {"name": name}), "copies": amount, "kind": kind,
                                "produced": "".join(c for c in produced if c in sources),
                                "reach": land.colors if land and land.family == "fetch" else "",
                                "price": _cheapest(shown.name if shown else name, *prices) if prices else None,

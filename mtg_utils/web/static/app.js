@@ -439,8 +439,8 @@ function renderEdhrecTab() {
 
 // Kartenmarke: die Kennzahl, nach der sortiert ist, dahinter die Verbreitung
 function edBadge(c) {
-  const price = c.price != null ? ` · ${eur(c.price)}` : "";
-  if (state.edSort === "price") return `${c.price != null ? eur(c.price) : "kein Preis"} · ${percent(c.inclusion)}`;
+  const price = c.price != null ? ` · ${cardPrice(c)}` : "";
+  if (state.edSort === "price") return `${c.price != null ? cardPrice(c) : "kein Preis"} · ${percent(c.inclusion)}`;
   if (state.edSort === "inclusion") return `Verbreitung ${percent(c.inclusion)}${price}`;
   const value = state.edSort === "synergy"
     ? `Synergie ${c.synergy > 0 ? "+" : ""}${percent(c.synergy)}`
@@ -475,6 +475,8 @@ function renderEdhrecGroups() {
 }
 
 // ---------- Treatments eines Sets: Varianten mit Cardmarket-Preisen, optional mit Besitz ----------
+// Preis einer Karte, mit „F“ für Foil
+const cardPrice = (c) => eur(c.price) + (c.foil ? " F" : "");
 const eur = (v) => (v == null ? "–" : v.toLocaleString("de-DE", { style: "currency", currency: "EUR" }));
 const TR_ALL = "all";
 
@@ -1067,7 +1069,7 @@ function showDetail(card, ctx = detailContext(card)) {
   $("#detail-mox").href = moxfieldUrl(card);
 
   const extra = $("#detail-extra");
-  extra.replaceChildren(...(ctx.where === "treatments" ? treatmentDetail(card) : ctx.where === "lands" ? landDetail(card) : ["cards", "tag"].includes(ctx.where) ? mcDetail(card) : ownershipDetail(card)));
+  extra.replaceChildren(...(ctx.where === "treatments" ? treatmentDetail(card) : ctx.where === "lands" ? [...landDetail(card), ...ownPrintsDetail(card)] : ["cards", "tag"].includes(ctx.where) ? mcDetail(card) : ownershipDetail(card)));
   const groups = ctx.external
     ? { direct: ctx.external.direct, inherited: ctx.external.inherited }
     : ["treatments", "lands"].includes(ctx.where) ? { direct: [], inherited: [] }
@@ -1149,7 +1151,7 @@ async function uploadCollection(file) {
   status("Sammlung wird hochgeladen …");
   try {
     const res = await call("PUT", "/api/collection", { text: await file.text() });
-    state.coll = null; state.side = null; state.edhrec = null; mc.data = null; mc.tagData = null; dbReset();
+    state.coll = null; state.side = null; state.edhrec = null; mc.data = null; mc.tagData = null; ld.data = null; state.allData = null; dbReset();
     status(`Sammlung aktualisiert: ${res.cards} Karten aus ${res.source}`);
     if (state.deck?.data) await refreshDeck();  // der Besitz steht an den Karten des Decks
   } catch (err) { status(err.message, true); }

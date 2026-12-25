@@ -28,6 +28,7 @@ from ..sets import SetStore, check_code, check_filter
 from ..tags.index import TagIndex
 from . import api, browse, chat_context, config
 from .api import Fetch
+from .own_prints import OwnPrints
 from .store import Store
 
 
@@ -126,6 +127,7 @@ class App:
         self.card_index, self.lands = card_index, lands
         self.print_lookup, self.oracle_lookup, self.catalog = print_lookup, oracle_lookup, catalog
         self.collection_rows = getattr(collection, "rows", None)
+        self.own_prints = OwnPrints(self.collection_rows, print_lookup)
         self.edhrec, self.sets, self.prices, self.precons = edhrec, sets, prices, precons
         self.collection_prints = getattr(collection, "prints", None)
         self.save_collection = getattr(collection, "save", None)
@@ -142,7 +144,8 @@ class App:
             return None
 
     def _build(self, text: str) -> dict[str, Any]:
-        return api.build(text, self.index, self.lookup, prices=self._prices(), print_lookup=self.print_lookup)
+        return api.build(text, self.index, self.lookup, prices=self._prices(), print_lookup=self.print_lookup,
+                         own=self.own_prints)
 
     def _deck(self, deck_id: str) -> dict[str, Any]:
         deck = self.store.get_deck(deck_id)
@@ -159,7 +162,13 @@ class App:
 
     def _annotate(self, data: dict[str, Any], deck_id: str) -> dict[str, Any]:
         """Besitz und Belegung durch die anderen Decks je Karte."""
-        return api.annotate(data, self._owned(), deck_usage.used_in(self.store.all_decks(), exclude=deck_id))
+        return api.annotate(data, self._owned(), deck_usage.used_in(self.store.all_decks(), exclude=deck_id),
+                            self.own_prints.listed)
+
+    def _list_prints(self, cards: list[dict[str, Any]]) -> None:
+        """Eigene Drucke für den Kartendialog eintragen (sonst macht das `_annotate`)."""
+        for card in cards:
+            card["owned_prints"] = self.own_prints.listed(card["name"])
 
     def _commander_card(self, deck: dict[str, Any]) -> Card | None:
         """Karte des Commanders; `None` ohne Commander oder wenn er nicht zu finden ist."""
@@ -200,7 +209,9 @@ class App:
                 card = self.lookup([name]).get(match_key(name))
                 if card is None:
                     raise MtgUtilsError(f"Karte „{name}“ nicht gefunden.")
-                lists[source] = deck_edit.add(lists[source], card.name)
+                own = self.own_prints([card.name]).get(match_key(card.name))
+                lists[source] = deck_edit.add(
+                    lists[source], card.name, (own["set"], own["number"], own["finish"]) if own else None)
             else:
                 commander = deck.get("commander")
                 if (source == "main" and commander and match_key(commander) == match_key(name)
@@ -241,7 +252,7 @@ class App:
             colors = api.build(deck["text"], self.index, self.lookup)["colors"]
         found = self.lookup(parsed.names.values())
         return {"id": deck["id"], "name": deck["name"], **api.lands_of_deck(
-            parsed, found, catalog, colors, source, api.printing_cards(deck["text"], self.print_lookup), self.index, self._prices())}
+            parsed, found, catalog, colors, source, api.shown_prints(deck["text"], parsed, self.print_lookup, self.own_prints), self.index, self._prices())}
 
     @staticmethod
     def _count(text: str) -> int:
@@ -403,7 +414,8 @@ class App:
                 wanted = Collection()
                 for card in found.values():
                     wanted.add(card.name, 1)
-                data = api.assemble(wanted, found, self.index, colors, self._prices())
+                data = api.assemble(wanted, found, self.index, colors, self._prices(),
+                                    self.own_prints(wanted.names.values()))
                 return 200, {"q": text, "data": self._annotate(data, deck_id), "has_more": more}
             case ["decks", deck_id, "collection"] if method == "GET":
                 deck = self._deck(deck_id)
@@ -415,7 +427,7 @@ class App:
                 commander_card = self._commander_card(deck) if with_deck else None  # Deckbau: Farben des Commanders
                 result = api.build_candidates(
                     owned, deck["text"], self.index, self.lookup, restrict, self._prices(), with_deck,
-                    commander_card.color_identity if commander_card else None)
+                    commander_card.color_identity if commander_card else None, self.own_prints)
                 return 200, {**self._annotate(result, deck_id), "source": name, "restricted": restrict}
             case ["chat"]:
                 if method == "GET":
@@ -463,7 +475,7 @@ class App:
                         precon_error = str(error)
                 prices = self._prices()  # ohne Preise bleiben die Empfehlungen nutzbar
                 data = api.build_edhrec(
-                    page, api.parse_deck(deck["text"]), owned, self.index, self.lookup, precon_cards, prices)
+                    page, api.parse_deck(deck["text"]), owned, self.index, self.lookup, precon_cards, prices, self.own_prints)
                 return 200, {
                     "commander": commander,
                     "slug": slug,
@@ -497,7 +509,11 @@ class App:
                     if deck is None:
                         raise HttpError(404, "Deck nicht gefunden.")
                     deck_info = self._deck_lands(deck, catalog)
-                return 200, api.build_lands(catalog, self._prices(), deck_info)
+                data = api.build_lands(catalog, self._prices(), deck_info, self.own_prints)
+                self._list_prints(data["cards"])
+                if deck_info:
+                    self._list_prints(deck_info["lands_all"])
+                return 200, data
             case ["index"] if method == "GET":
                 if self.card_index is None:
                     raise HttpError(404, "Kein Kartenindex.")
@@ -538,8 +554,10 @@ class App:
                 if self.oracle_lookup is None or self.prices is None or self.catalog is None:
                     raise HttpError(400, "Tag-Ansicht nicht verfügbar.")
                 owned = self._owned()
-                return 200, browse.build_tag(slug, self.index, self.oracle_lookup, self.prices(False),
-                                             self.catalog(False), owned)
+                data = browse.build_tag(slug, self.index, self.oracle_lookup, self.prices(False),
+                                        self.catalog(False), owned, self.own_prints)
+                self._list_prints(data["cards"])
+                return 200, data
             case ["collection", "cards"] if method == "GET":
                 if self.collection_rows is None or self.print_lookup is None or self.prices is None:
                     raise HttpError(400, "Keine Sammlung konfiguriert.")
@@ -564,7 +582,12 @@ class App:
                         raise HttpError(400, "Bitte einen Kartennamen angeben.")
                     info = api.card_info(self.named(text.casefold()), self.index)
                     prices = self._prices()  # ohne Preise bleibt die Karte nutzbar
-                    return 200, {**info, "price": api._cheapest(info["name"], *prices) if prices else None}
+                    info["price"] = api._cheapest(info["name"], *prices) if prices else None
+                    owned = self._owned()
+                    return 200, {
+                        **api.printed_entry(info, self.own_prints([info["name"]]).get(match_key(info["name"])), prices),
+                        "owned": None if owned is None else owned.amount(info["name"]),
+                        "owned_prints": self.own_prints.listed(info["name"])}
             case ["blacklist"]:
                 if method == "GET":
                     custom = self.store.blacklist()
