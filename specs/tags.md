@@ -1,7 +1,7 @@
 # Spezifikation: `tags` – Funktions-Tags laden und indizieren
 
-Stand: umgesetzt, Grundlage der Tag-Auswertung in [`serve`](web.md). Einen eigenen Unterbefehl gibt es nicht.
-Gemeinsame Regeln stehen in [SPEC.md](../SPEC.md).
+Stand: umgesetzt (Abgleich mit dem Code am 25.12.2026), Grundlage der Tag-Auswertung in [`serve`](web.md). Einen eigenen Unterbefehl gibt es nicht.
+Gemeinsame Regeln stehen in [AGENTS.md](../AGENTS.md).
 
 ## 1. Ziel
 Zwei Bausteine: (1) die Scryfall-Bulk-Datei der Oracle-Tags holen und cachen,

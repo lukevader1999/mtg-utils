@@ -1,5 +1,7 @@
 # Spezifikation: Betrieb im Container (Homelab)
 
+Stand: umgesetzt (Abgleich mit dem Code am 25.12.2026). Offen: Image-Digest im `Dockerfile` (Abschnitt 8).
+
 ## 1. Ziel
 `serve` läuft als Docker-Image dauerhaft auf einem Server. Der Server kümmert sich Routing, Authentifizierung, Backup und so weiter. Der lokale Testbetrieb (Windows/macOS, `python -m mtg_utils serve`) ist weiterhin möglich.
 
@@ -23,7 +25,7 @@ Umgebungsvariablen als Standardwerte; CLI-Optionen haben Vorrang. Ohne Variablen
 - Weiterhin **ein Prozess** (Caches im Speicher), keine Anmeldung (Zugriff nur über LAN/Tailscale).
 
 ## 4. Image
-- `Dockerfile`: `python:3.12-slim` (Tag + Digest), `pip install .`, Nutzer UID/GID 1000,
+- `Dockerfile`: `python:3.12-slim` (bisher nur Tag, Digest offen), `pip install .`, Nutzer UID/GID 1000,
   `ENV MTG_UTILS_DATA_DIR=/data MTG_UTILS_CACHE_DIR=/cache MTG_UTILS_HOST=0.0.0.0`,
   `EXPOSE 8000`, `HEALTHCHECK` per `python -c` (kein curl im Image), `start-period` 120 s
   (Tag-Daten laden), `CMD ["mtg-utils", "serve"]` in Exec-Form.
@@ -38,6 +40,8 @@ Umgebungsvariablen als Standardwerte; CLI-Optionen haben Vorrang. Ohne Variablen
 - Git-Tag `vX.Y.Z`: Tests, dann Build `linux/amd64` und Push nach
   `ghcr.io/lukevader1999/mtg-utils:X.Y.Z`; Digest steht im Job-Log.
 - Version in `pyproject.toml` = Git-Tag (Abweichung bricht den Build ab).
+- Push auf `main`: Tests, Build nach `ghcr.io/lukevader1999/mtg-utils:sha-<Commit>`, Smoke-Test ohne Netz
+  (Healthcheck), danach Tag `:prod`, sofern der Commit noch die Spitze von `main` ist.
 
 ## 6. Tests
 Offline: Variablen gesetzt/nicht gesetzt/CLI hat Vorrang/ungültig; `/healthz`;
@@ -49,5 +53,6 @@ Compose/Traefik/Backup (liegen im Homelab-Repo), Anmeldung, HTTPS im Programm,
 mehrere Prozesse, FastAPI/SQLite/neue Oberfläche.
 
 ## 8. Offene Punkte
+- Basis-Image im `Dockerfile` um den Digest ergänzen.
 - RAM-Bedarf messen (`docker stats`) → Limit im Compose.
 - Daten-Downloads im Hintergrund statt beim ersten Bedarf (eigene Spec).

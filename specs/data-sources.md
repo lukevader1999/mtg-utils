@@ -1,7 +1,7 @@
 # Spezifikation: Datenquellen
 
-Stand: Entwurf. Beschreibt den Ist-Zustand des Codes und als Soll die Umstellung auf den
-Scryfall-Bulk `all_cards` (3.3b, noch nicht umgesetzt). Gemeinsame Regeln stehen in [SPEC.md](../SPEC.md).
+Stand: umgesetzt (Abgleich mit dem Code am 25.12.2026), offene Punkte in Abschnitt 7.
+Gemeinsame Regeln stehen in [AGENTS.md](../AGENTS.md).
 Einen eigenen Unterbefehl gibt es nicht; die Quellen werden von allen Utilities genutzt.
 
 ## 1. Ziel
@@ -16,7 +16,7 @@ einem Ausfall passiert. Die fachlichen Regeln je Utility stehen in deren Specs.
 | Scryfall Bulk `all_cards` | alle Drucke (Index nur `en`, `de`), Preise, Set-Daten | Verzeichnis `bulk-data`, dann JSONL.gz (ca. 217 MB) | 7 Tage | `.cache/` (Download), SQLite-Index | `serve` (siehe 3.3b) |
 | Scryfall Bulk `oracle_tags` | Oracle-Tags | Verzeichnis `bulk-data`, dann JSONL.gz (ca. 6 MB) | 24 h | `.cache/` | `serve` |
 | Scryfall Bildserver | Kartenbilder (`small`, `normal`) | URLs aus `image_uris`, Abruf durch den Browser | Browser-Cache | keine lokale Kopie | `serve` (siehe 3.3c) |
-| Scryfall API | nur noch Ausnahmen (siehe 3.2) | REST, JSON | je Fall | `.cache/` | `serve` |
+| Scryfall API | Suche und Rückfall (siehe 3.2) | REST, JSON | bis zum Neustart (Sets: 24 h) | nur im Speicher | `serve` |
 | EDHREC | Empfehlungen je Commander | inoffizielle JSON-Seiten | 7 Tage, dann Neuladen mit Rückfall | `data/…/edhrec/` | `serve` |
 | MTGJSON | Precon-Listen | `DeckList.json`, `decks/<datei>.json` | unbegrenzt | `data/…/precons/` | `serve` |
 | Moxfield-CSV | eigene Sammlung, Decks | Datei im Datenordner (Export von Hand) | bis zum nächsten Export | `data/` | `serve` |
@@ -33,23 +33,23 @@ einem Ausfall passiert. Die fachlichen Regeln je Utility stehen in deren Specs.
   `https://www.cardmarket.com/en/Magic/Products/Search?searchString={name}`.
 
 ### 3.2 Scryfall API
-**Soll-Zustand:** Karten-, Druck- und Set-Daten kommen aus dem Bulk `all_cards` (3.3b). Die API
-bleibt nur für das, was offline nicht abbildbar ist: freie Scryfall-Filter im Treatments-Tab
-(`/cards/search`) und das Verzeichnis `/bulk-data`. **Ist-Zustand (bis zur Umstellung):**
+Karten-, Druck- und Set-Daten kommen aus dem Kartenindex (3.3b). Die API wird nur noch genutzt für
+freie Suchausdrücke, für das Verzeichnis `/bulk-data` und als Rückfall, solange der Index fehlt oder
+wenn eine Karte bzw. ein Set nicht darin steht (`indexed.py`, `sets.py`).
 - Basis `https://api.scryfall.com`. Genutzt werden:
 
 | Endpunkt | Zweck | Stapel / Pause |
 | -------- | ----- | -------------- |
-| `POST /cards/collection` | Karten nach Name oder Id | 75 je Anfrage, 0,5 s Pause (`scryfall.py`) |
-| `GET /cards/named?fuzzy=` | eine Karte per unscharfem Namen | — |
-| `GET /cards/search` | Suche (Set-Drucke, Treatments, Franchise-Filter) | 0,1 s Pause zwischen Seiten |
-| `GET /sets` | Setliste | — |
+| `POST /cards/collection` | Rückfall: Karten nach Name, Set und Nummer oder `oracle_id` | 75 je Anfrage, 0,5 s Pause (`scryfall.py`) |
+| `GET /cards/named?fuzzy=` | Rückfall: eine Karte per unscharfem Namen | — |
+| `GET /cards/search` | Suche im Deck, freie Treatments-Filter, Rückfall für Set-Drucke | 0,1 s Pause zwischen Seiten |
+| `GET /sets` | Rückfall: Setliste | — |
 | `GET /bulk-data` | Verzeichnis der Bulk-Dateien (siehe 3.3) | — |
 
-- Jede Anfrage trägt `User-Agent: mtg-utils/<Version>` und `Accept: application/json`,
+- Jede Anfrage trägt `User-Agent: mtg-utils/0.2` und `Accept: application/json`,
   Zeitüberschreitung 30 s. Die Pausen halten das Limit von Scryfall ein; sie dürfen nicht entfallen.
-- Zwischenspeicher: Karten 24 h, Drucke je Set 24 h, Drucke der Sammlung und Karten nach
-  `oracle_id` 7 Tage. `--refresh` ignoriert die Gültigkeit.
+- Zwischenspeicher: Karten und Drucke nur im Speicher bis zum Neustart, Sets und Set-Drucke 24 h im
+  Speicher. Dateien unter `.cache/` schreibt `serve` dafür nicht.
 - Fehler (HTTP, Netz, ungültiges JSON) werden zu `MtgUtilsError`; 404 bekommt, wo sinnvoll, eine
   eigene Meldung („Karte nicht gefunden“).
 - Die URL-Bereinigung für Scryfall-Links steht in `scryfall.py` (nur gemeinsam nutzen).
@@ -58,7 +58,7 @@ bleibt nur für das, was offline nicht abbildbar ist: freie Scryfall-Filter im T
 Aufbau, Auflösung der Download-URL und Index stehen in [tags.md](tags.md). Hier gilt nur:
 24 h Gültigkeit, Ablage `.cache/oracle_tags.jsonl.gz`, die Download-URL wird nie hartkodiert.
 
-### 3.3b Scryfall Bulk `all_cards` (geplant)
+### 3.3b Scryfall Bulk `all_cards` (Kartenindex, `cardindex.py`)
 - Quelle: Eintrag `type == "all_cards"` im Verzeichnis `GET /bulk-data`, Feld `jsonl_download_uri`.
   Die URL enthält einen Zeitstempel und wird nie hartkodiert (wie bei den Oracle-Tags).
 - Umfang: jeder Druck in jeder Sprache, gezippt ca. 217 MB (gemessen am 18.12.2026), entpackt
@@ -84,20 +84,20 @@ Aufbau, Auflösung der Download-URL und Index stehen in [tags.md](tags.md). Hier
 - **Sprachen:** Beim Bau des Index werden nur Zeilen mit `lang` `en` oder `de` übernommen, alle
   anderen verworfen (spart Platz und Bauzeit). Jeder Druck kann also als englische und als deutsche
   Zeile vorliegen. Alle bisherigen Abfragen filtern auf `lang = 'en'` (Verhalten wie vorher, weil
-  die API ohne Sprachangabe englisch liefert). Die deutschen Zeilen dienen der Namenssuche
-  (`printed_name`) und führen über `oracle_id` oder `id` zum englischen Druck.
+  die API ohne Sprachangabe englisch liefert). Die deutschen Zeilen sind für die Namenssuche
+  vorgesehen (`CardIndex.search_printed`, noch nicht an die Oberfläche angebunden) und führen über `oracle_id` oder `id` zum englischen Druck.
   Karten, die es nur in einer anderen Sprache gibt (z. B. japanische Promos), fehlen im Index;
-  das ist bewusst hingenommen (siehe Offene Punkte). Weitere Sprachen: Liste in `config.py`.
-- **Ersetzt** (Ist-Zustand in 3.2): `/cards/collection`, `/cards/named`, `/sets` (Setdaten
-  stehen in den Karten: `set`, `set_name`, `released_at`), die Set-Drucke, die Drucke der
-  Sammlung und die Karten der Tag-Ansicht. Damit entfallen die Caches `web_cards.json`,
-  `web_prints.json`, `web_oracles.json` und `sets/`, ebenso die Pausen und Stapel der API.
-- **Bleibt bei der API:** freie Scryfall-Filter (Treatments-Tab). Die Franchise-Filter
+  das ist bewusst hingenommen (siehe Offene Punkte). Weitere Sprachen: `LANGUAGES` in `cardindex.py`.
+- **Ersetzt:** `/cards/collection`, `/cards/named`, `/sets` (Setdaten stehen in den Karten: `set`,
+  `set_name`, `released_at`), die Set-Drucke, die Drucke der Sammlung und die Karten der Tag-Ansicht.
+  Die API bleibt dafür der Rückfall (3.2).
+- **Bleibt bei der API:** freie Scryfall-Filter (Treatments-Tab) und die Suche im Deck. Die Franchise-Filter
   (`cn>=… cn<=…`) werden lokal ausgewertet, weil sie nur Set und Collector-Number-Bereiche nutzen.
 - **Preise:** `prices.eur` und `eur_foil` stehen in den Karten, die Cardmarket-Preisliste (3.1)
   bleibt aber die maßgebliche Quelle für Preise.
-- Fehlt der Index und ist die Quelle nicht erreichbar: verständlicher Abbruch. Ist der Index nur
-  abgelaufen: mit Hinweis weiterverwenden (siehe Offene Punkte).
+- Der Index wird im Hintergrund gebaut. Fehlt er und ist die Quelle nicht erreichbar: Meldung auf
+  stderr und in `GET /api/index`, Abfragen gehen an die API. Ist er nur abgelaufen: mit Hinweis
+  weiterverwenden.
 
 ### 3.3c Kartenbilder
 - Quelle: Scryfall. Die Karten enthalten in `image_uris` URLs auf den Bildserver (`cards.scryfall.io`);
@@ -159,8 +159,8 @@ Aufbau, Auflösung der Download-URL und Index stehen in [tags.md](tags.md). Hier
 - Netz-, HTTP- und Formatfehler werden zu `MtgUtilsError` mit lesbarer Meldung (stderr,
   Exit-Code != 0), nie zu einem Traceback.
 - Ist ein abgelaufener Zwischenspeicher da und die Quelle nicht erreichbar: für Quellen mit
-  Rückfall (EDHREC) weiterverwenden, sonst abbrechen. **Offen:** einheitliche Regel für Cardmarket
-  und Scryfall.
+  Rückfall (EDHREC) weiterverwenden, sonst abbrechen. Der Kartenindex hat ebenfalls einen Rückfall (3.3b).
+  **Offen:** einheitliche Regel für Cardmarket und die Oracle-Tags.
 - Persönliche Daten (Name, E-Mail, Sammlungsinhalt) gehen nie in Anfragen, URLs oder Header.
   Der `User-Agent` bleibt generisch.
 
@@ -177,9 +177,8 @@ Aufbau, Auflösung der Download-URL und Index stehen in [tags.md](tags.md). Hier
 
 ## 7. Offene Punkte
 - Lokaler Bild-Cache nur bei Offline- oder Mehrgeräte-Betrieb (3.3c).
-- Einheitliche Rückfallregel bei Ausfall (5.2), insbesondere abgelaufener Index von `all_cards`.
-- `all_cards` (3.3b): Dauer von Download und Indexbau messen, Speicherbedarf der SQLite-Datei
-  prüfen, Umstellung je Utility schrittweise planen (Reihenfolge, Tests je Schritt).
+- Einheitliche Rückfallregel bei Ausfall (5.2) für Cardmarket und die Oracle-Tags.
+- `all_cards` (3.3b): Dauer von Download und Indexbau sowie Größe der SQLite-Datei messen.
 - Karten ohne englische und deutsche Zeile (z. B. nur japanisch gedruckt) fehlen im Index: prüfen,
   ob eine Sammlungskarte betroffen ist, sonst Rückfall auf die API oder weitere Sprache aufnehmen.
 - Sollen deutsche Kartennamen aus `printed_name` in der Kartensuche gelten?
